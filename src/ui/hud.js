@@ -7,7 +7,7 @@ export function createHud() {
     stabBox: $("#stabBox"), stabFill: $("#stabFill"), stabGhost: $("#stabGhost"), stabPct: $("#stabPct"), chair: $("#chairSvg"),
     vHud: $("#volleyHUD"), vTxt: $("#volleyTxt"), vd: [$("#vd1"), $("#vd2"), $("#vd3")],
     banner: $("#banner"), status: $("#status"), net: $("#netTag"),
-    boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"),
+    boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"), pass: $("#btnPass"), passLbl: $("#passLbl"),
     sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos") },
   };
   const last = {};
@@ -54,6 +54,8 @@ export function createHud() {
         set("a" + k, !!on, (v) => b.classList.toggle("active", v));
       }
       set("act", s.action, (v) => (el.act.textContent = v));
+      set("pass", !!s.pass, (v) => (el.pass.style.display = v ? "" : "none"));
+      set("passLbl", s.passLabel || "PASAR", (v) => (el.passLbl.textContent = v));
       // voleibol
       if (s.volley) {
         set("vshow", true, () => (el.vHud.style.display = "flex"));
@@ -112,6 +114,6 @@ export function bindControls(getGame) {
     const rel = () => b.classList.remove("press");
     b.addEventListener("pointerup", rel); b.addEventListener("pointercancel", rel); b.addEventListener("pointerleave", rel);
   };
-  btn("#btnAct", "act"); btn("#btnBoost", "boost");
+  btn("#btnAct", "act"); btn("#btnBoost", "boost"); btn("#btnPass", "pass");
   btn("#skTurbo", "turbo"); btn("#skMagnet", "magnet"); btn("#skChaos", "chaos");
 }

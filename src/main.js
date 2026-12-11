@@ -1,7 +1,8 @@
 import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
 import { App } from "@capacitor/app";
-import { Game, SPORTS } from "./game/game.js";
+import { Game, SPORTS, RULES, EMOTES } from "./game/game.js";
+import { narrator } from "./narrator.js";
 import { ARENAS } from "./game/arenas.js";
 import { createHud, bindControls } from "./ui/hud.js";
 import { sfx } from "./audio.js";
@@ -22,11 +23,29 @@ const store = {
   set(k, v) { try { localStorage.setItem("ofc-" + k, JSON.stringify(v)); } catch {} },
 };
 const isLowEnd = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
-const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "media", sound: true, vibration: true }, store.get("settings", {}));
+const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "media", sound: true, vibration: true, narrator: true }, store.get("settings", {}));
 sfx.enabled = settings.sound;
+narrator.enabled = settings.narrator;
 const inName = $("#inName");
 inName.value = store.get("name", "");
-inName.addEventListener("input", () => store.set("name", inName.value.trim()));
+const paintName = () => { $("#profName").textContent = inName.value.trim() || "Pon tu nombre"; };
+inName.addEventListener("input", () => { store.set("name", inName.value.trim()); paintName(); });
+paintName();
+let afterName = null;
+function askName(then) {
+  afterName = then || null;
+  openModal("name");
+  setTimeout(() => inName.focus(), 80);
+}
+$("#btnProfile").addEventListener("click", () => askName());
+const nameDone = () => {
+  if (!inName.value.trim()) { inName.focus(); return; }
+  $("#mdl-name").classList.remove("show");
+  inName.blur();
+  const f = afterName; afterName = null; if (f) f();
+};
+$("#nameOk").addEventListener("click", nameDone);
+inName.addEventListener("keydown", (e) => { if (e.key === "Enter") nameDone(); });
 const myName = () => (inName.value.trim() || "Jugador").slice(0, 14);
 
 // ---------------------------------------------------------------- navegación
@@ -39,7 +58,7 @@ function show(name, push = true) {
   current = name;
 }
 function back() {
-  if ($("#mdl-settings").classList.contains("show") || $("#mdl-howto").classList.contains("show")) { closeModals(); return; }
+  if (["settings", "howto", "name"].some((m) => $("#mdl-" + m).classList.contains("show"))) { closeModals(); return; }
   if (current === "game") { openPause(); return; }
   if (current === "lobby") { leaveRoom(); return; }
   const prev = history.pop() || "home";
@@ -68,11 +87,13 @@ function bindChips(sel, get, setv) {
 }
 bindChips("#setQuality", () => settings.quality, (v) => { settings.quality = v; store.set("settings", settings); });
 bindChips("#setCamera", () => settings.camera, (v) => { settings.camera = v; store.set("settings", settings); });
-bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound; store.set("settings", settings); });
+bindChips("#setNarr", () => (settings.narrator ? "1" : "0"), (v) => { settings.narrator = v === "1"; narrator.enabled = settings.narrator; store.set("settings", settings); });
+bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound;
+narrator.enabled = settings.narrator; store.set("settings", settings); });
 bindChips("#setVib", () => (settings.vibration ? "1" : "0"), (v) => { settings.vibration = v === "1"; store.set("settings", settings); });
 
 // ---------------------------------------------------------------- configuración del partido
-const pick = { sport: "random", arena: "random", minutes: 3, diff: "normal" };
+const pick = { sport: "random", arena: "random", minutes: 3, diff: "normal", rules: "clasico" };
 let setupMode = "solo";
 function renderSetupCards() {
   const sc = $("#sportCards");
@@ -92,13 +113,19 @@ function renderSetupCards() {
 renderSetupCards();
 const paintMin = bindChips("#minChips", () => String(pick.minutes), (v) => (pick.minutes = +v));
 bindChips("#diffChips", () => pick.diff, (v) => (pick.diff = v));
+const RULE_NOTES = {
+  clasico: "Clásico: por tiempo; si hay empate, desempate de 1 minuto y luego muerte súbita.",
+  puntos: "A puntos: sin reloj, gana el primero en llegar (5 goles, 15 en baloncesto, 11 en voleibol, 7 en balonmano, 5 rondas).",
+  caos: "Caos: habilidades se recargan el doble de rápido, los bots usan poderes y el carrito aparece en todos los deportes.",
+};
+const paintRules = bindChips("#rulesChips", () => pick.rules, (v) => { pick.rules = v; $("#rulesNote").textContent = RULE_NOTES[v]; });
 function openSetup(mode) {
   setupMode = mode;
   $("#setupTitle").textContent = mode === "solo" ? "PARTIDO SOLO" : mode === "host" ? "CREAR SALA" : "CAMBIAR PARTIDO";
   $("#setupGo").textContent = mode === "solo" ? "¡A JUGAR!" : mode === "host" ? "CREAR SALA" : "GUARDAR";
   $("#diffBox").style.display = "";
   if (mode === "edit" && room.data && room.data.cfg) Object.assign(pick, room.data.cfg);
-  renderSetupCards(); paintMin();
+  renderSetupCards(); paintMin(); paintRules(); $("#rulesNote").textContent = RULE_NOTES[pick.rules] || RULE_NOTES.clasico;
   show("setup");
 }
 const resolve = (v, list) => (v === "random" ? list[Math.floor(Math.random() * list.length)] : v);
@@ -109,7 +136,7 @@ $$("[data-go]").forEach((b) => b.addEventListener("click", () => {
   sfx.init();
   if (go === "settings") return openModal("settings");
   if (go === "howto") return openModal("howto");
-  if ((go === "host" || go === "join") && !inName.value.trim()) { inName.focus(); toast("Escribe tu nombre para jugar en línea"); return; }
+  if ((go === "host" || go === "join") && !inName.value.trim()) { askName(() => b.click()); return; }
   if (go === "solo" || go === "host") return openSetup(go);
   if (go === "join") { show("join"); setTimeout(() => $("#inCode").focus(), 50); }
 }));
@@ -140,10 +167,12 @@ function launchGame(opts) {
   $$(".online-only").forEach((e) => (e.style.display = opts.mode === "solo" ? "none" : ""));
   show("game");
   goImmersive();
-  game = new Game({ mount: $("#game"), hud, settings, ...opts, onEnd: (r) => onGameEnd(r) });
+  $("#emoteBar").classList.remove("show");
+  game = new Game({ mount: $("#game"), hud, settings, narrate: (t, p) => narrator.say(t, p), ...opts, onEnd: (r) => onGameEnd({ ...r, myTeam: game && game.local ? game.local.team : 0 }) });
 }
 function stopGame() {
   if (game) { game.destroy(); game = null; }
+  narrator.stop();
   if (session) { session.close(); session = null; }
   try { wakeLock && wakeLock.release(); } catch {}
   $("#gameChat").classList.remove("show");
@@ -157,20 +186,25 @@ function startSolo() {
   const roster = [{ name: myName(), human: true, uid: "me" }];
   for (let i = 1; i < 6; i++) roster.push({ name: "Bot " + names[i], human: false, uid: null });
   lastSolo = { sport: pick.sport, arena: pick.arena };
-  launchGame({ mode: "solo", sport, arena, roster, minutes: pick.minutes, difficulty: pick.diff, myUid: "me" });
+  launchGame({ mode: "solo", sport, arena, roster, minutes: pick.minutes, difficulty: pick.diff, rules: pick.rules, myUid: "me" });
 }
 
 function onGameEnd(r) {
-  const win = r.winner;
-  $("#endTitle").textContent = win === 0 ? "¡VICTORIA DE OFICINA AZUL!" : win === 1 ? "¡VICTORIA DE OFICINA ROJA!" : "¡EMPATE!";
-  $("#endTitle").style.color = win === 0 ? "#6ec1ff" : win === 1 ? "#ff7e7e" : "#ffd166";
+  const me = r.myTeam ?? 0;
+  const res = r.winner === -1 ? "tie" : r.winner === me ? "win" : "lose";
+  $("#endHero").className = "end-hero" + (res === "win" ? "" : " " + res);
+  $("#endIcon").textContent = res === "win" ? "🏆" : res === "tie" ? "🤝" : "😵";
+  $("#endTitle").textContent = res === "win" ? "¡GANASTE!" : res === "tie" ? "¡EMPATE!" : "DERROTA";
+  $("#endSub").textContent = r.winner === -1 ? "Nadie se lleva el expediente" : `Gana la Oficina ${r.winner === 0 ? "Azul" : "Roja"} · ${SPORTS[r.sport] ? SPORTS[r.sport].name : ""}`;
   $("#endB").textContent = r.blue; $("#endR").textContent = r.red;
-  $("#endScorers").innerHTML = r.scorers && r.scorers.length
-    ? `<b>${r.sport === "basketball" ? "PUNTOS" : r.sport === "volleyball" ? "PUNTOS" : "GOLES"}</b><br>` + r.scorers.map((s) => `<span style="color:${s.team === 0 ? "#6ec1ff" : "#ff7e7e"}">${esc(s.name)}</span> · ${s.goals}`).join("<br>")
-    : "";
+  const label = r.sport === "dodgeball" ? "QUEMADOS" : r.sport === "basketball" || r.sport === "volleyball" ? "PUNTOS" : "GOLES";
+  const list = (r.scorers || []).filter((x) => r.sport !== "royale");
+  $("#endScorers").innerHTML = list.length
+    ? `<div class="sh">${label}</div>` + list.map((x, i) => `<span class="sc ${i === 0 ? "mvp" : ""}"><i style="background:${x.team === 0 ? "#58b4fa" : "#ff7e7e"}"></i>${i === 0 ? "⭐ " : ""}${esc(x.name)} · ${x.goals}</span>`).join("")
+    : `<div class="sh">${r.sport === "royale" ? "¡SOBREVIVIÓ EL MÁS FUERTE!" : "SIN ANOTADORES"}</div>`;
   const online = !!room.code;
   $("#endAgain").textContent = online ? "VOLVER A LA SALA" : "REVANCHA";
-  $("#endMenu").textContent = online ? "SALIR DE LA SALA" : "MENÚ PRINCIPAL";
+  $("#endMenu").textContent = online ? "SALIR" : "MENÚ";
   $("#mdl-end").classList.add("show");
   if (online && room.isHost) fb.updateRoom(room.code, { status: "lobby" }).catch(() => {});
 }
@@ -328,7 +362,8 @@ function renderLobby(r) {
   const sp = cfg.sport === "random" || !cfg.sport ? "🎲 Aleatorio" : `${SPORTS[cfg.sport].emoji} ${SPORTS[cfg.sport].name}`;
   const ar = cfg.arena === "random" || !cfg.arena ? "🎲 Aleatorio" : `${ARENAS[cfg.arena].emoji} ${ARENAS[cfg.arena].name}`;
   const n = humansOf(r).length;
-  $("#lobbyCfg").innerHTML = `<b>Deporte:</b> ${sp} · <b>Escenario:</b> ${ar} · <b>${cfg.minutes || 3} min</b><br><b>Jugadores:</b> ${n}/${MAX_PLAYERS} personas · los puestos libres los ocupan bots.`;
+  const ru = RULES[cfg.rules || "clasico"] ? RULES[cfg.rules || "clasico"].name : "CLÁSICO";
+  $("#lobbyCfg").innerHTML = `<b>Deporte:</b> ${sp} · <b>Escenario:</b> ${ar} · <b>Modo:</b> ${ru} · <b>${cfg.minutes || 3} min</b><br><b>Jugadores:</b> ${n}/${MAX_PLAYERS} personas · los puestos libres los ocupan bots.`;
   $("#btnStart").textContent = n < 2 ? "INICIAR (CON BOTS)" : "INICIAR PARTIDO";
 }
 
@@ -353,6 +388,7 @@ $("#btnStart").addEventListener("click", () => {
     sport: resolve(cfg.sport || "random", Object.keys(SPORTS)),
     arena: resolve(cfg.arena || "random", Object.keys(ARENAS)),
     minutes: cfg.minutes || 3,
+    rules: cfg.rules || "clasico",
     roster: buildRoster(r),
   };
   fb.updateRoom(room.code, { status: "playing", start, snap: null, in: null }).catch((e) => toast(e.message));
@@ -366,7 +402,7 @@ function startOnline(r) {
   if (isHost) session.connect(st.roster.filter((p) => p.human && p.uid !== fb.uid).map((p) => p.uid));
   const s = session;
   session = null; // launchGame llama a stopGame(): guardar la sesión nueva aparte
-  launchGame({ mode, sport: st.sport, arena: st.arena, roster: st.roster, minutes: st.minutes, difficulty: "normal", myUid: fb.uid, session: s });
+  launchGame({ mode, sport: st.sport, arena: st.arena, roster: st.roster, minutes: st.minutes, rules: st.rules || "clasico", difficulty: "normal", myUid: fb.uid, session: s });
   session = s;
   $("#chatBadge").classList.remove("show"); unread = 0;
 }
@@ -439,6 +475,16 @@ $("#btnChatG").addEventListener("click", () => {
   if (p.classList.contains("show")) { unread = 0; $("#chatBadge").classList.remove("show"); $("#gameChatList").scrollTop = 1e6; }
 });
 
+// ---------------------------------------------------------------- emotes
+$("#emoteBar").innerHTML = EMOTES.map((e, i) => `<button data-i="${i}">${e}</button>`).join("");
+$("#btnEmote").addEventListener("click", () => $("#emoteBar").classList.toggle("show"));
+$("#emoteBar").addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  e.preventDefault();
+  if (game) game.emote(+b.dataset.i);
+  $("#emoteBar").classList.remove("show");
+});
+
 // ---------------------------------------------------------------- voz
 async function toggleMic() {
   sfx.init();
@@ -450,11 +496,13 @@ function paintVoice() {
   for (const b of ["#btnMicL", "#btnMicG"]) $(b).classList.toggle("on", voice.micOn);
   $("#btnMicL").textContent = voice.micOn ? "🎙️ MIC ENCENDIDO" : "🎙️ MICRÓFONO";
   $("#btnSpkL").textContent = voice.speakerOn ? "🔊" : "🔇";
+  $("#btnSpkG").textContent = voice.speakerOn ? "🔊" : "🔇";
 }
 voice.onChange(paintVoice);
 $("#btnMicL").addEventListener("click", toggleMic);
 $("#btnMicG").addEventListener("click", toggleMic);
 $("#btnSpkL").addEventListener("click", () => { voice.setSpeaker(!voice.speakerOn); paintVoice(); });
+$("#btnSpkG").addEventListener("click", () => { voice.setSpeaker(!voice.speakerOn); paintVoice(); toast(voice.speakerOn ? "🔊 Escuchando a los demás" : "🔇 Voz de los demás silenciada", 1400); });
 
 // ---------------------------------------------------------------- botón atrás de Android y enlaces de invitación
 try { App.addListener("backButton", () => { if (current === "home") App.exitApp(); else back(); }); } catch {}
@@ -467,6 +515,7 @@ if (salaParam) {
   if (!inName.value.trim()) $("#joinErr").textContent = "Escribe tu nombre en el inicio y vuelve a entrar con el código";
   history.push("home");
 }
+if (!inName.value.trim() && !salaParam) setTimeout(() => askName(), 600);
 // prepara la conexión de fondo para que crear/unirse sea más rápido
 setTimeout(() => fb.init().catch(() => {}), 1500);
 

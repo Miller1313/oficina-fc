@@ -304,7 +304,26 @@ export function makeBalls(parent) {
   puck.castShadow = true;
   g.add(puck);
 
-  return { group: g, soccer, basket, volley, puck };
+  // balonmano: paneles rojo, blanco y azul
+  const hGeo = new THREE.SphereGeometry(0.36, 30, 22);
+  const hc = [], hp = hGeo.attributes.position;
+  for (let i = 0; i < hp.count; i++) {
+    n.fromBufferAttribute(hp, i).normalize();
+    const band = Math.floor((Math.atan2(n.z, n.x) + Math.PI) / (Math.PI / 3) + n.y * 1.5) % 3;
+    hc.push(...[[0.86, 0.15, 0.2], [0.97, 0.97, 0.95], [0.15, 0.35, 0.8]][(band + 3) % 3]);
+  }
+  hGeo.setAttribute("color", new THREE.Float32BufferAttribute(hc, 3));
+  const hand = new THREE.Mesh(hGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+  hand.castShadow = true; g.add(hand);
+
+  // quemado: pelota de goma roja con franja
+  const dodge = new THREE.Group();
+  mesh(new THREE.SphereGeometry(0.36, 26, 18), new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.45 }), dodge, 0, 0, 0);
+  const st = mesh(new THREE.TorusGeometry(0.362, 0.03, 6, 28), M.white, dodge, 0, 0, 0, false);
+  st.rotation.x = Math.PI / 2;
+  g.add(dodge);
+
+  return { group: g, soccer, basket, volley, puck, hand, dodge };
 }
 
 // ---------- carrito de gavetas (voleibol) ----------

@@ -34,6 +34,22 @@ export function makeCourtTexture(sport) {
     }
     ctx.fillStyle = "#1d4e89aa"; ctx.fillRect(28, 176, 150, 160); ctx.fillRect(1024 - 178, 176, 150, 160);
     ctx.fillStyle = "#1d4e8955"; ctx.beginPath(); ctx.arc(512, 256, 68, 0, Math.PI * 2); ctx.fill();
+  } else if (sport === "handball") {
+    ctx.fillStyle = "#2b5d8c"; ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillStyle = "#e0874a";
+    for (const [x, a0, a1] of [[28, -Math.PI / 2, Math.PI / 2], [996, Math.PI / 2, Math.PI * 1.5]]) { ctx.beginPath(); ctx.moveTo(x, 256); ctx.arc(x, 256, 120, a0, a1); ctx.fill(); }
+    grain(ctx, 1024, 512, 4000, 0.04);
+  } else if (sport === "dodgeball") {
+    ctx.fillStyle = "#4b3482"; ctx.fillRect(0, 0, 1024, 512);
+    ctx.fillStyle = "#5c42a0"; ctx.fillRect(36, 24, 952, 464);
+    ctx.fillStyle = "#ffd16633"; ctx.fillRect(496, 24, 32, 464);
+    grain(ctx, 1024, 512, 4000, 0.04);
+  } else if (sport === "royale") {
+    ctx.fillStyle = "#3a3f47"; ctx.fillRect(0, 0, 1024, 512);
+    grain(ctx, 1024, 512, 12000, 0.06);
+    for (let i = 0; i < 1024; i += 40) { ctx.fillStyle = (i / 40) % 2 ? "#ffbe0b" : "#111"; ctx.fillRect(i, 0, 40, 14); ctx.fillRect(i, 498, 40, 14); }
+    ctx.strokeStyle = "#ff595e"; ctx.lineWidth = 10;
+    for (const r of [80, 170]) { ctx.beginPath(); ctx.arc(512, 256, r, 0, Math.PI * 2); ctx.stroke(); }
   } else if (sport === "volleyball") {
     ctx.fillStyle = "#256a92"; ctx.fillRect(0, 0, 1024, 512);
     ctx.fillStyle = "#d88a3d"; ctx.fillRect(36, 24, 952, 464);
@@ -54,7 +70,9 @@ export function makeCourtTexture(sport) {
 
   ctx.strokeStyle = sport === "hockey" ? "#ef4444cc" : "#f4f6f0ee";
   ctx.lineWidth = 7;
-  if (sport === "volleyball") {
+  if (sport === "royale") {
+    // sin líneas de cancha
+  } else if (sport === "volleyball" || sport === "dodgeball") {
     ctx.strokeRect(36, 24, 952, 464);
     ctx.beginPath(); ctx.moveTo(512, 24); ctx.lineTo(512, 488); ctx.stroke();
     ctx.lineWidth = 5;
@@ -206,4 +224,19 @@ export function makeScreenTexture(seed = 0) {
   for (let i = 0; i < 6; i++) { ctx.fillStyle = ["#22c55e", "#facc15", "#38bdf8", "#f472b6"][(i + seed) % 4]; const h = 10 + ((i * 37 + seed * 13) % 45); ctx.fillRect(10 + i * 18, 72 - h, 12, h); }
   ctx.fillStyle = "#cbd5e1"; for (let i = 0; i < 3; i++) ctx.fillRect(10, 16 + i * 6, 40 + ((seed * 7 + i * 11) % 40), 3);
   return toTex(c);
+}
+
+// Emojis como textura (para los emotes sobre los jugadores)
+const emojiCache = new Map();
+export function emojiTex(e) {
+  if (emojiCache.has(e)) return emojiCache.get(e);
+  const [c, ctx] = canvas(128, 128);
+  ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.fillStyle = "rgba(15,24,34,.85)"; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = "#ffd166"; ctx.stroke();
+  ctx.font = "72px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(e, 64, 70);
+  const t = toTex(c); t.minFilter = THREE.LinearFilter;
+  emojiCache.set(e, t);
+  return t;
 }

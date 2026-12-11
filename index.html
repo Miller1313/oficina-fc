@@ -16,36 +16,29 @@
 <section class="screen active" id="scr-home">
   <div class="home-bg">
     <div class="court-lines"></div>
-    <span class="floaty f1">⚽</span><span class="floaty f2">🏀</span><span class="floaty f3">🏐</span><span class="floaty f4">🏒</span><span class="floaty f5">📎</span><span class="floaty f6">☕</span>
+    <span class="floaty f1">⚽</span><span class="floaty f2">🏀</span><span class="floaty f3">🏐</span><span class="floaty f4">🎯</span>
   </div>
-  <div class="home-wrap">
-    <div class="home-left">
-      <div class="logo">
-        <div class="logo-chair">
-          <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#ffd166"/><path d="M20 12h24a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-9v6h9a2 2 0 0 1 2 2v4h-4v-2H22v2h-4v-4a2 2 0 0 1 2-2h9v-6h-9a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="#0b1420"/><circle cx="20" cy="54" r="3" fill="#0b1420"/><circle cx="44" cy="54" r="3" fill="#0b1420"/><circle cx="32" cy="56" r="3" fill="#0b1420"/></svg>
-        </div>
-        <div>
-          <div class="logo-top">OFICINA</div>
-          <div class="logo-main">FC<span class="logo-ed">CAOS CORPORATIVO</span></div>
-        </div>
-      </div>
-      <p class="tagline">Fútbol, baloncesto, hockey y voleibol 3 vs 3… sobre sillas de oficina. Juega solo contra bots o con tus panas desde cualquier ciudad.</p>
-      <label class="name-field">
-        <span>TU NOMBRE</span>
-        <input id="inName" maxlength="14" placeholder="Escribe tu nombre" autocomplete="off">
-      </label>
+  <header class="home-top">
+    <div class="brand">
+      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#ffd166"/><path d="M20 12h24a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-9v6h9a2 2 0 0 1 2 2v4h-4v-2H22v2h-4v-4a2 2 0 0 1 2-2h9v-6h-9a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="#0b1420"/><circle cx="20" cy="54" r="3" fill="#0b1420"/><circle cx="44" cy="54" r="3" fill="#0b1420"/><circle cx="32" cy="56" r="3" fill="#0b1420"/></svg>
+      <div class="brand-txt"><span class="b1">OFICINA</span><span class="b2">FC</span></div>
     </div>
-    <div class="home-right">
-      <button class="big-btn solo" data-go="solo"><span class="bi">🤖</span><span><b>JUGAR SOLO</b><small>Tú y 2 bots contra 3 bots</small></span></button>
-      <button class="big-btn host" data-go="host"><span class="bi">📣</span><span><b>CREAR SALA</b><small>Invita con un código</small></span></button>
-      <button class="big-btn join" data-go="join"><span class="bi">🔑</span><span><b>UNIRSE A SALA</b><small>Escribe el código de un amigo</small></span></button>
-      <div class="row-mini">
-        <button class="mini-btn" data-go="settings">⚙️ AJUSTES</button>
-        <button class="mini-btn" data-go="howto">❓ CÓMO JUGAR</button>
-      </div>
+    <button class="profile" id="btnProfile"><span class="pav">🧑‍💼</span><span class="pinfo"><small>JUGADOR</small><b id="profName">Pon tu nombre</b></span><span class="pedit">✏️</span></button>
+    <div class="top-icons"><button class="icon-btn" data-go="howto" aria-label="Cómo jugar">❓</button><button class="icon-btn" data-go="settings" aria-label="Ajustes">⚙️</button></div>
+  </header>
+  <main class="tiles">
+    <button class="tile solo" data-go="solo">
+      <span class="tile-glow"></span>
+      <span class="tile-art">🤖</span>
+      <span class="tile-txt"><b>JUGAR SOLO</b><small>Tú y 2 bots contra 3 bots</small></span>
+      <span class="tile-play">▶</span>
+    </button>
+    <div class="tiles-col">
+      <button class="tile host" data-go="host"><span class="tile-art sm">📣</span><span class="tile-txt"><b>CREAR SALA</b><small>Invita a tus panas con un código</small></span></button>
+      <button class="tile join" data-go="join"><span class="tile-art sm">🔑</span><span class="tile-txt"><b>UNIRSE</b><small>Entra con el código de un amigo</small></span></button>
     </div>
-  </div>
-  <div class="version" id="version"></div>
+  </main>
+  <footer class="home-foot"><span class="strip">⚽ 🏀 🏒 🏐 🤾 🎯 💥 · 7 deportes · voz y chat en línea</span><span class="ver" id="version"></span></footer>
 </section>
 
 <!-- ===================== CONFIGURAR PARTIDO ===================== -->
@@ -58,9 +51,10 @@
     <div class="cards arenas" id="arenaCards"></div>
     <div class="opts">
       <div><h3>DURACIÓN</h3><div class="chips" id="minChips"><span data-v="2">2 MIN</span><span data-v="3" class="sel">3 MIN</span><span data-v="5">5 MIN</span></div></div>
+      <div><h3>MODO</h3><div class="chips" id="rulesChips"><span data-v="clasico">CLÁSICO</span><span data-v="puntos">A PUNTOS</span><span data-v="caos">CAOS</span></div></div>
       <div id="diffBox"><h3>BOTS</h3><div class="chips" id="diffChips"><span data-v="facil">FÁCIL</span><span data-v="normal" class="sel">NORMAL</span><span data-v="dificil">DIFÍCIL</span></div></div>
     </div>
-    <p class="note">Empate al final → desempate de 1 minuto → muerte súbita (gol de oro).</p>
+    <p class="note" id="rulesNote">Clásico: por tiempo; si hay empate, desempate de 1 minuto y luego muerte súbita.</p>
   </div>
   <footer class="foot"><button class="cta" id="setupGo">¡A JUGAR!</button></footer>
 </section>
@@ -122,7 +116,9 @@
     </div>
     <div class="hud-right">
       <span class="net" id="netTag"></span>
+      <button class="hud-btn" id="btnEmote">😀</button>
       <button class="hud-btn online-only" id="btnMicG">🎙️</button>
+      <button class="hud-btn online-only" id="btnSpkG">🔊</button>
       <button class="hud-btn online-only" id="btnChatG">💬<i class="badge" id="chatBadge"></i></button>
     </div>
   </div>
@@ -134,6 +130,7 @@
     </div>
   </div>
   <div id="volleyHUD"><span id="volleyTxt">SAQUE</span><div class="touch-dots"><i id="vd1"></i><i id="vd2"></i><i id="vd3"></i></div></div>
+  <div id="emoteBar"></div>
   <div id="banner"></div>
   <div id="status"></div>
   <div id="toasts"></div>
@@ -147,6 +144,7 @@
     </div>
     <div class="main-row">
       <button class="btn-ctrl btn-boost" id="btnBoost"><b id="boostLbl">IMPULSO</b><span class="cd"></span></button>
+      <button class="btn-ctrl btn-pass" id="btnPass"><b id="passLbl">PASAR</b></button>
       <button class="btn-ctrl btn-action" id="btnAct"><b id="actLbl">PATEAR</b></button>
     </div>
   </div>
@@ -168,16 +166,32 @@
   </div>
 </div>
 
-<div class="modal" id="mdl-end">
-  <div class="panel">
-    <div class="kicker">FINAL DEL EXPEDIENTE</div>
-    <h1 id="endTitle">¡VICTORIA AZUL!</h1>
-    <div class="end-score"><span class="blue" id="endB">0</span><span>-</span><span class="red" id="endR">0</span></div>
-    <div class="scorers" id="endScorers"></div>
-    <div class="end-btns">
-      <button class="cta" id="endAgain">REVANCHA</button>
-      <button class="pill-btn wide" id="endMenu">MENÚ PRINCIPAL</button>
+<div class="modal end-modal" id="mdl-end">
+  <div class="end-card">
+    <div class="end-hero" id="endHero">
+      <div class="end-icon" id="endIcon">🏆</div>
+      <div class="kicker">FINAL DEL PARTIDO</div>
+      <h1 id="endTitle">¡GANASTE!</h1>
+      <div class="end-sub" id="endSub"></div>
     </div>
+    <div class="end-body">
+      <div class="end-score">
+        <div class="es blue"><small>AZUL</small><b id="endB">0</b></div>
+        <span class="dash">–</span>
+        <div class="es red"><small>ROJO</small><b id="endR">0</b></div>
+      </div>
+      <div class="scorers" id="endScorers"></div>
+      <div class="end-btns"><button class="pill-btn" id="endMenu">MENÚ</button><button class="cta" id="endAgain">REVANCHA</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mdl-name">
+  <div class="panel">
+    <h2>TU NOMBRE</h2>
+    <p class="note">Así te verán tus amigos en la cancha.</p>
+    <input id="inName" class="name-input" maxlength="14" placeholder="Escribe tu nombre" autocomplete="off">
+    <button class="cta" id="nameOk">LISTO</button>
   </div>
 </div>
 
@@ -186,6 +200,7 @@
     <h2>AJUSTES</h2>
     <div class="set-row"><span>Calidad gráfica</span><div class="chips" id="setQuality"><span data-v="baja">BAJA</span><span data-v="media">MEDIA</span><span data-v="alta">ALTA</span></div></div>
     <div class="set-row"><span>Cámara</span><div class="chips" id="setCamera"><span data-v="cerca">CERCA</span><span data-v="media">MEDIA</span><span data-v="lejos">LEJOS</span></div></div>
+    <div class="set-row"><span>Narrador</span><div class="chips" id="setNarr"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
     <div class="set-row"><span>Sonido</span><div class="chips" id="setSound"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
     <div class="set-row"><span>Vibración</span><div class="chips" id="setVib"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
     <p class="note">Si tu teléfono va lento, usa calidad BAJA (sin sombras). Los cambios de calidad se aplican en el próximo partido.</p>
@@ -199,6 +214,10 @@
     <ul>
       <li><b>Moverte:</b> joystick (toca en cualquier parte de la izquierda) o WASD / flechas.</li>
       <li><b>Acción</b> (patear, lanzar, disparar, volear, sacar): botón grande o ESPACIO.</li>
+      <li><b>Pasar</b> (botón verde o F): se la da al compañero más desmarcado o mejor ubicado.</li>
+      <li><b>Emotes 😀:</b> reacciones que salen encima de tu jugador.</li>
+      <li><b>Balonmano:</b> llevas el balón en la mano y lanzas a la portería. <b>Quemado:</b> lanza a los rivales; el quemado queda fuera hasta la próxima ronda. <b>Silla Royale:</b> sin balón, EMBESTIR para tumbar a todos.</li>
+      <li><b>Modos:</b> Clásico (por tiempo), A puntos (primero en llegar) y Caos (habilidades rápidas, bots con poderes y carrito en todo).</li>
       <li><b>Impulso:</b> 5 s más rápido, recarga 10 s (SHIFT). Si embistes con impulso, desestabilizas más.</li>
       <li><b>Turbo ⚡ [1]</b>, <b>Imán 🧲 [2]</b> atrae el balón, <b>Caos 💥 [3]</b> tumba a los rivales cercanos.</li>
       <li><b>Equilibrio:</b> los choques te bajan la barra. Si llega a 0 te caes de la silla y debes correr a buscarla. Se recarga si pasas 5 s sin golpes.</li>
