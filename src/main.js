@@ -1,0 +1,473 @@
+import { Capacitor } from "@capacitor/core";
+import { Share } from "@capacitor/share";
+import { App } from "@capacitor/app";
+import { Game, SPORTS } from "./game/game.js";
+import { ARENAS } from "./game/arenas.js";
+import { createHud, bindControls } from "./ui/hud.js";
+import { sfx } from "./audio.js";
+import { fb, MAX_PLAYERS } from "./net/firebase.js";
+import { Session } from "./net/session.js";
+import { voice } from "./net/voice.js";
+import { signals } from "./net/signals.js";
+import { WEB_URL, APK_URL } from "./config.js";
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+$("#version").textContent = "v1." + __BUILD__;
+
+// ---------------------------------------------------------------- ajustes guardados
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("ofc-" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("ofc-" + k, JSON.stringify(v)); } catch {} },
+};
+const isLowEnd = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
+const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", sound: true, vibration: true }, store.get("settings", {}));
+sfx.enabled = settings.sound;
+const inName = $("#inName");
+inName.value = store.get("name", "");
+inName.addEventListener("input", () => store.set("name", inName.value.trim()));
+const myName = () => (inName.value.trim() || "Jugador").slice(0, 14);
+
+// ---------------------------------------------------------------- navegación
+let current = "home";
+const history = [];
+function show(name, push = true) {
+  if (push && current !== name) history.push(current);
+  $$(".screen").forEach((s) => s.classList.remove("active"));
+  $("#scr-" + name).classList.add("active");
+  current = name;
+}
+function back() {
+  if ($("#mdl-settings").classList.contains("show") || $("#mdl-howto").classList.contains("show")) { closeModals(); return; }
+  if (current === "game") { openPause(); return; }
+  if (current === "lobby") { leaveRoom(); return; }
+  const prev = history.pop() || "home";
+  show(prev === "game" || prev === "lobby" && !room.code ? "home" : prev, false);
+}
+$$("[data-back]").forEach((b) => b.addEventListener("click", back));
+const openModal = (id) => $("#mdl-" + id).classList.add("show");
+const closeModals = () => $$(".modal").forEach((m) => { if (m.id !== "mdl-end" && m.id !== "mdl-pause") m.classList.remove("show"); });
+$$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest(".modal").classList.remove("show")));
+function loading(on, txt = "Cargando…") { $("#loading").classList.toggle("show", on); $("#loadingTxt").textContent = txt; }
+function toast(text, ms = 2600) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = text;
+  $("#toastTop").appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 400); }, ms);
+}
+document.addEventListener("click", (e) => { if (e.target.closest("button,.card,.chips span")) { sfx.init(); sfx.play("click"); } }, true);
+
+// ---------------------------------------------------------------- ajustes
+function bindChips(sel, get, setv) {
+  const box = $(sel);
+  const paint = () => box.querySelectorAll("span").forEach((s) => s.classList.toggle("sel", s.dataset.v === String(get())));
+  box.addEventListener("click", (e) => { const s = e.target.closest("span"); if (!s) return; setv(s.dataset.v); paint(); });
+  paint();
+  return paint;
+}
+bindChips("#setQuality", () => settings.quality, (v) => { settings.quality = v; store.set("settings", settings); });
+bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound; store.set("settings", settings); });
+bindChips("#setVib", () => (settings.vibration ? "1" : "0"), (v) => { settings.vibration = v === "1"; store.set("settings", settings); });
+
+// ---------------------------------------------------------------- configuración del partido
+const pick = { sport: "random", arena: "random", minutes: 3, diff: "normal" };
+let setupMode = "solo";
+function renderSetupCards() {
+  const sc = $("#sportCards");
+  sc.innerHTML = `<div class="card" data-v="random"><div class="em">🎲</div><b>ALEATORIO</b><small>Que decida la suerte</small></div>` +
+    Object.entries(SPORTS).map(([k, s]) => `<div class="card" data-v="${k}"><div class="em">${s.emoji}</div><b>${s.name}</b><small>${s.desc}</small></div>`).join("");
+  const ac = $("#arenaCards");
+  ac.innerHTML = `<div class="card" data-v="random"><div class="em">🎲</div><b>ALEATORIO</b><small>Cualquier escenario</small></div>` +
+    Object.entries(ARENAS).map(([k, a]) => `<div class="card arena-${k}" data-v="${k}"><div class="em">${a.emoji}</div><b>${a.name.toUpperCase()}</b><small>${a.desc}</small></div>`).join("");
+  const paint = () => {
+    sc.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", c.dataset.v === pick.sport));
+    ac.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", c.dataset.v === pick.arena));
+  };
+  sc.onclick = (e) => { const c = e.target.closest(".card"); if (c) { pick.sport = c.dataset.v; paint(); } };
+  ac.onclick = (e) => { const c = e.target.closest(".card"); if (c) { pick.arena = c.dataset.v; paint(); } };
+  paint();
+}
+renderSetupCards();
+const paintMin = bindChips("#minChips", () => String(pick.minutes), (v) => (pick.minutes = +v));
+bindChips("#diffChips", () => pick.diff, (v) => (pick.diff = v));
+function openSetup(mode) {
+  setupMode = mode;
+  $("#setupTitle").textContent = mode === "solo" ? "PARTIDO SOLO" : mode === "host" ? "CREAR SALA" : "CAMBIAR PARTIDO";
+  $("#setupGo").textContent = mode === "solo" ? "¡A JUGAR!" : mode === "host" ? "CREAR SALA" : "GUARDAR";
+  $("#diffBox").style.display = "";
+  if (mode === "edit" && room.data && room.data.cfg) Object.assign(pick, room.data.cfg);
+  renderSetupCards(); paintMin();
+  show("setup");
+}
+const resolve = (v, list) => (v === "random" ? list[Math.floor(Math.random() * list.length)] : v);
+
+// ---------------------------------------------------------------- inicio
+$$("[data-go]").forEach((b) => b.addEventListener("click", () => {
+  const go = b.dataset.go;
+  sfx.init();
+  if (go === "settings") return openModal("settings");
+  if (go === "howto") return openModal("howto");
+  if ((go === "host" || go === "join") && !inName.value.trim()) { inName.focus(); toast("Escribe tu nombre para jugar en línea"); return; }
+  if (go === "solo" || go === "host") return openSetup(go);
+  if (go === "join") { show("join"); setTimeout(() => $("#inCode").focus(), 50); }
+}));
+$("#setupGo").addEventListener("click", () => {
+  if (setupMode === "solo") startSolo();
+  else if (setupMode === "host") createRoom();
+  else { fb.updateRoom(room.code, { cfg: { ...pick } }).catch(() => {}); show("lobby", false); }
+});
+
+// ---------------------------------------------------------------- juego
+const hud = createHud();
+let game = null, session = null, lastSolo = null;
+bindControls(() => game);
+let wakeLock = null;
+
+async function goImmersive() {
+  try { if (!Capacitor.isNativePlatform() && document.documentElement.requestFullscreen && matchMedia("(pointer:coarse)").matches) await document.documentElement.requestFullscreen(); } catch {}
+  try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape"); } catch {}
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+}
+
+function launchGame(opts) {
+  stopGame();
+  hud.reset();
+  $("#mdl-end").classList.remove("show");
+  $("#mdl-pause").classList.remove("show");
+  document.body.classList.toggle("online", opts.mode !== "solo");
+  $$(".online-only").forEach((e) => (e.style.display = opts.mode === "solo" ? "none" : ""));
+  show("game");
+  goImmersive();
+  game = new Game({ mount: $("#game"), hud, settings, ...opts, onEnd: (r) => onGameEnd(r) });
+}
+function stopGame() {
+  if (game) { game.destroy(); game = null; }
+  if (session) { session.close(); session = null; }
+  try { wakeLock && wakeLock.release(); } catch {}
+  $("#gameChat").classList.remove("show");
+}
+
+const BOT_NAMES = ["Godínez", "Contadora", "Pasante", "RRHH", "Gerente", "Cafetera", "Soporte", "Auditor"];
+function startSolo() {
+  const sport = resolve(pick.sport, Object.keys(SPORTS));
+  const arena = resolve(pick.arena, Object.keys(ARENAS));
+  const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+  const roster = [{ name: myName(), human: true, uid: "me" }];
+  for (let i = 1; i < 6; i++) roster.push({ name: "Bot " + names[i], human: false, uid: null });
+  lastSolo = { sport: pick.sport, arena: pick.arena };
+  launchGame({ mode: "solo", sport, arena, roster, minutes: pick.minutes, difficulty: pick.diff, myUid: "me" });
+}
+
+function onGameEnd(r) {
+  const win = r.winner;
+  $("#endTitle").textContent = win === 0 ? "¡VICTORIA DE OFICINA AZUL!" : win === 1 ? "¡VICTORIA DE OFICINA ROJA!" : "¡EMPATE!";
+  $("#endTitle").style.color = win === 0 ? "#6ec1ff" : win === 1 ? "#ff7e7e" : "#ffd166";
+  $("#endB").textContent = r.blue; $("#endR").textContent = r.red;
+  $("#endScorers").innerHTML = r.scorers && r.scorers.length
+    ? `<b>${r.sport === "basketball" ? "PUNTOS" : r.sport === "volleyball" ? "PUNTOS" : "GOLES"}</b><br>` + r.scorers.map((s) => `<span style="color:${s.team === 0 ? "#6ec1ff" : "#ff7e7e"}">${esc(s.name)}</span> · ${s.goals}`).join("<br>")
+    : "";
+  const online = !!room.code;
+  $("#endAgain").textContent = online ? "VOLVER A LA SALA" : "REVANCHA";
+  $("#endMenu").textContent = online ? "SALIR DE LA SALA" : "MENÚ PRINCIPAL";
+  $("#mdl-end").classList.add("show");
+  if (online && room.isHost) fb.updateRoom(room.code, { status: "lobby" }).catch(() => {});
+}
+$("#endAgain").addEventListener("click", () => {
+  $("#mdl-end").classList.remove("show");
+  if (room.code) { stopGame(); show("lobby", false); renderLobby(room.data); }
+  else { Object.assign(pick, lastSolo || {}); startSolo(); }
+});
+$("#endMenu").addEventListener("click", () => {
+  $("#mdl-end").classList.remove("show");
+  stopGame();
+  if (room.code) leaveRoom(); else show("home", false);
+});
+
+// pausa
+function openPause() {
+  if (game) game.setPaused(true);
+  $("#pResume").textContent = room.code ? "VOLVER AL PARTIDO" : "CONTINUAR";
+  $("#pQuit").textContent = room.code ? (room.isHost ? "TERMINAR PARTIDO PARA TODOS" : "SALIR DE LA SALA") : "SALIR AL MENÚ";
+  $("#mdl-pause").classList.add("show");
+}
+$("#btnMenu").addEventListener("click", openPause);
+$("#pResume").addEventListener("click", () => { $("#mdl-pause").classList.remove("show"); if (game) game.setPaused(false); });
+$("#pSettings").addEventListener("click", () => openModal("settings"));
+$("#pQuit").addEventListener("click", () => {
+  $("#mdl-pause").classList.remove("show");
+  if (!room.code) { stopGame(); show("home", false); return; }
+  if (room.isHost) { stopGame(); fb.updateRoom(room.code, { status: "lobby" }).catch(() => {}); show("lobby", false); renderLobby(room.data); }
+  else { stopGame(); leaveRoom(); }
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden && game && !room.code) openPause(); if (!document.hidden) voice.resume(); });
+
+// ---------------------------------------------------------------- salas en línea
+const room = { code: null, data: null, isHost: false, offRoom: null, offChat: null, lastStart: null, enteredAt: 0 };
+
+async function createRoom() {
+  loading(true, "Creando sala…");
+  try {
+    await fb.init();
+    const code = await fb.createRoom(myName(), { ...pick });
+    enterRoom(code);
+  } catch (e) { toast(e.message || "No se pudo crear la sala"); }
+  loading(false);
+}
+
+async function joinRoom(code) {
+  $("#joinErr").textContent = "";
+  code = (code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 6) { $("#joinErr").textContent = "El código tiene 6 caracteres"; return; }
+  loading(true, "Entrando a la sala…");
+  try {
+    await fb.init();
+    await fb.joinRoom(code, myName());
+    enterRoom(code);
+  } catch (e) { $("#joinErr").textContent = e.message || "No se pudo entrar"; }
+  loading(false);
+}
+$("#joinGo").addEventListener("click", () => joinRoom($("#inCode").value));
+$("#inCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinRoom($("#inCode").value); });
+$("#inCode").addEventListener("input", (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+
+function enterRoom(code) {
+  room.code = code; room.enteredAt = Date.now(); room.lastStart = null;
+  $("#lobbyCode").textContent = code;
+  $("#lobbyChat").innerHTML = ""; $("#gameChatList").innerHTML = "";
+  signals.open(code);
+  room.offRoom = fb.watchRoom(code, onRoom);
+  room.offChat = fb.onChat(code, onChat);
+  show("lobby");
+  sysChat(`Comparte el código ${code} con tus amigos para que entren.`);
+}
+
+function leaveRoom() {
+  const code = room.code;
+  stopGame();
+  if (code) {
+    const r = room.data;
+    if (r && room.isHost) {
+      const others = Object.entries(r.players || {}).filter(([u, v]) => u !== fb.uid && v.online !== false).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
+      if (others.length) fb.updateRoom(code, { host: others[0][0], status: "lobby" }).catch(() => {});
+    }
+    voice.leave();
+    fb.leaveRoom(code);
+  }
+  room.offRoom && room.offRoom(); room.offChat && room.offChat();
+  signals.close();
+  Object.assign(room, { code: null, data: null, isHost: false, offRoom: null, offChat: null });
+  document.body.classList.remove("is-host");
+  show("home", false);
+  history.length = 0;
+}
+$("#lobbyLeave").addEventListener("click", leaveRoom);
+
+function humansOf(r) {
+  return Object.entries((r && r.players) || {}).filter(([, v]) => v.online !== false).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+}
+function buildRoster(r) {
+  const teams = [[], []];
+  for (const [u, v] of humansOf(r)) {
+    let t = v.team || 0;
+    if (teams[t].length >= 3) t = 1 - t;
+    if (teams[t].length < 3) teams[t].push({ uid: u, name: v.name || "Jugador", human: true });
+  }
+  const names = [...BOT_NAMES];
+  const roster = [];
+  for (const t of [0, 1]) for (let i = 0; i < 3; i++) roster.push(teams[t][i] || { uid: null, name: "Bot " + names[(t * 3 + i) % names.length], human: false });
+  return roster;
+}
+
+function onRoom(r) {
+  if (!room.code) return;
+  if (!r) { toast("La sala se cerró"); leaveRoom(); return; }
+  room.data = r;
+  const me = fb.uid;
+  if (!r.players || !r.players[me]) { if (Date.now() - room.enteredAt > 3000) { toast("Saliste de la sala"); leaveRoom(); } return; }
+  // si el anfitrión se fue estando en la sala, el siguiente toma el control
+  const hostInfo = r.players[r.host];
+  if ((!hostInfo || hostInfo.online === false) && r.status !== "playing") {
+    const first = humansOf(r)[0];
+    if (first && first[0] === me) fb.updateRoom(room.code, { host: me }).catch(() => {});
+  }
+  room.isHost = r.host === me;
+  document.body.classList.toggle("is-host", room.isHost);
+  voice.sync(room.code, r);
+  paintVoice();
+
+  if (r.status === "playing" && r.start && r.start.seq !== room.lastStart) {
+    room.lastStart = r.start.seq;
+    if (r.start.roster.some((p) => p.uid === me)) startOnline(r);
+  }
+  if (game && room.code) {
+    if (room.isHost && game.mode === "host") {
+      for (const p of game.players) if (p.human && p.uid !== me && (!r.players[p.uid] || r.players[p.uid].online === false)) { game.playerLeft(p.uid); session && session.removeRemote(p.uid); }
+    } else if (game.mode === "client") {
+      const h = r.players[r.host];
+      if (r.status === "lobby" && !game.ended) { stopGame(); show("lobby", false); toast("El anfitrión terminó el partido"); }
+      else if ((!h || h.online === false) && !game.ended) { stopGame(); show("lobby", false); toast("El anfitrión se desconectó"); }
+    }
+  }
+  if (current === "lobby") renderLobby(r);
+}
+
+function renderLobby(r) {
+  if (!r) return;
+  const me = fb.uid;
+  const roster = buildRoster(r);
+  for (const t of [0, 1]) {
+    $("#slots" + t).innerHTML = roster.slice(t * 3, t * 3 + 3).map((p) => {
+      if (!p.human) return `<div class="slot bot"><span class="av">🤖</span><span class="nm">${esc(p.name)}</span><span class="tag" style="opacity:.6">BOT</span></div>`;
+      const v = r.players[p.uid] || {};
+      return `<div class="slot ${p.uid === me ? "me" : ""}"><span class="av">${p.uid === r.host ? "👑" : "🧑‍💼"}</span><span class="nm">${esc(p.name)}</span>${v.voice ? `<span title="voz">🔈</span>` : ""}${p.uid === me ? `<span class="tag">TÚ</span>` : ""}</div>`;
+    }).join("");
+  }
+  const cfg = r.cfg || {};
+  const sp = cfg.sport === "random" || !cfg.sport ? "🎲 Aleatorio" : `${SPORTS[cfg.sport].emoji} ${SPORTS[cfg.sport].name}`;
+  const ar = cfg.arena === "random" || !cfg.arena ? "🎲 Aleatorio" : `${ARENAS[cfg.arena].emoji} ${ARENAS[cfg.arena].name}`;
+  const n = humansOf(r).length;
+  $("#lobbyCfg").innerHTML = `<b>Deporte:</b> ${sp} · <b>Escenario:</b> ${ar} · <b>${cfg.minutes || 3} min</b><br><b>Jugadores:</b> ${n}/${MAX_PLAYERS} personas · los puestos libres los ocupan bots.`;
+  $("#btnStart").textContent = n < 2 ? "INICIAR (CON BOTS)" : "INICIAR PARTIDO";
+}
+
+$("#btnSwitch").addEventListener("click", () => {
+  const r = room.data; if (!r) return;
+  const mine = r.players[fb.uid]; const to = 1 - (mine.team || 0);
+  const count = humansOf(r).filter(([, v]) => (v.team || 0) === to).length;
+  if (count >= 3) return toast("Ese equipo ya tiene 3 personas");
+  fb.updateMe(room.code, { team: to });
+});
+$("#btnBalance").addEventListener("click", () => {
+  const hs = humansOf(room.data);
+  hs.forEach(([u], i) => fb.updatePlayer(room.code, u, { team: i % 2 }).catch(() => {}));
+  toast("Equipos equilibrados");
+});
+$("#btnCfg").addEventListener("click", () => openSetup("edit"));
+$("#btnStart").addEventListener("click", () => {
+  const r = room.data; if (!r || !room.isHost) return;
+  const cfg = r.cfg || {};
+  const start = {
+    seq: Date.now(),
+    sport: resolve(cfg.sport || "random", Object.keys(SPORTS)),
+    arena: resolve(cfg.arena || "random", Object.keys(ARENAS)),
+    minutes: cfg.minutes || 3,
+    roster: buildRoster(r),
+  };
+  fb.updateRoom(room.code, { status: "playing", start, snap: null, in: null }).catch((e) => toast(e.message));
+});
+
+function startOnline(r) {
+  const st = r.start;
+  const isHost = r.host === fb.uid;
+  session = new Session(room.code, isHost, r.host);
+  const mode = isHost ? "host" : "client";
+  if (isHost) session.connect(st.roster.filter((p) => p.human && p.uid !== fb.uid).map((p) => p.uid));
+  const s = session;
+  session = null; // launchGame llama a stopGame(): guardar la sesión nueva aparte
+  launchGame({ mode, sport: st.sport, arena: st.arena, roster: st.roster, minutes: st.minutes, difficulty: "normal", myUid: fb.uid, session: s });
+  session = s;
+  $("#chatBadge").classList.remove("show"); unread = 0;
+}
+
+// ---------------------------------------------------------------- invitar
+async function invite() {
+  const code = room.code; if (!code) return;
+  const link = `${WEB_URL}?sala=${code}`;
+  const text = `¡Ven a jugar Oficina FC conmigo! ⚽🏀🏒🏐 en sillas de oficina\n\nCódigo de sala: ${code}\n\nJuega desde el navegador: ${link}\nO instala la app Android: ${APK_URL}`;
+  try {
+    if (Capacitor.isNativePlatform()) { await Share.share({ title: "Oficina FC", text, dialogTitle: "Invitar a Oficina FC" }); return; }
+    if (navigator.share) { await navigator.share({ title: "Oficina FC", text }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  copy(text);
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copiado"); }
+  catch { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); toast("Copiado"); } catch {} t.remove(); }
+}
+$("#btnInvite").addEventListener("click", invite);
+$("#btnCopy").addEventListener("click", () => copy(room.code || ""));
+
+// ---------------------------------------------------------------- chat
+const QUICK = ["¡Golazo! ⚽", "¡Pásala!", "¡Defensa! 🛡️", "jajaja 😂", "¡Buena esa! 👏", "¡Cuidado con el carrito! 🛒", "¡GG! 🤝", "¡Revancha! 🔥", "Espérenme 🙏"];
+let unread = 0;
+function fillQuick(sel) {
+  const box = $(sel);
+  box.innerHTML = QUICK.map((q) => `<span>${q}</span>`).join("");
+  box.addEventListener("click", (e) => { const s = e.target.closest("span"); if (s) sendChat(s.textContent); });
+}
+fillQuick("#lobbyQuick"); fillQuick("#gameQuick");
+function sendChat(text) {
+  text = String(text || "").trim();
+  if (!text || !room.code) return;
+  fb.sendChat(room.code, myName(), text).catch(() => toast("No se pudo enviar"));
+}
+for (const [form, input] of [["#lobbyChatForm", "#lobbyChatIn"], ["#gameChatForm", "#gameChatIn"]]) {
+  $(form).addEventListener("submit", (e) => { e.preventDefault(); sendChat($(input).value); $(input).value = ""; });
+}
+function chatLine(html, cls = "") {
+  for (const sel of ["#lobbyChat", "#gameChatList"]) {
+    const list = $(sel);
+    const d = document.createElement("div"); d.className = "m " + cls; d.innerHTML = html;
+    list.appendChild(d);
+    while (list.children.length > 60) list.firstChild.remove();
+    list.scrollTop = list.scrollHeight;
+  }
+}
+function sysChat(t) { chatLine(esc(t), "sys"); }
+function onChat(m) {
+  if (!m) return;
+  const team = room.data && room.data.players && room.data.players[m.uid] ? room.data.players[m.uid].team : null;
+  const color = team === 0 ? "#6ec1ff" : team === 1 ? "#ff7e7e" : "#ffd166";
+  chatLine(`<b style="color:${color}">${esc(m.name)}:</b>${esc(m.text)}`);
+  if (m.t < room.enteredAt - 1000) return;
+  if (m.uid !== fb.uid) sfx.play("chat");
+  if (current === "game" && !$("#gameChat").classList.contains("show")) {
+    const t = document.createElement("div");
+    t.className = "toast"; t.innerHTML = `<b style="color:${color}">${esc(m.name)}:</b>${esc(m.text)}`;
+    $("#toasts").appendChild(t);
+    while ($("#toasts").children.length > 4) $("#toasts").firstChild.remove();
+    setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 400); }, 4500);
+    if (m.uid !== fb.uid) { unread++; $("#chatBadge").textContent = unread; $("#chatBadge").classList.add("show"); }
+  }
+}
+$("#btnChatG").addEventListener("click", () => {
+  const p = $("#gameChat");
+  p.classList.toggle("show");
+  if (p.classList.contains("show")) { unread = 0; $("#chatBadge").classList.remove("show"); $("#gameChatList").scrollTop = 1e6; }
+});
+
+// ---------------------------------------------------------------- voz
+async function toggleMic() {
+  sfx.init();
+  try { await voice.setMic(!voice.micOn); toast(voice.micOn ? "🎙️ Micrófono encendido" : "Micrófono apagado", 1400); }
+  catch (e) { toast(e.message); }
+  paintVoice();
+}
+function paintVoice() {
+  for (const b of ["#btnMicL", "#btnMicG"]) $(b).classList.toggle("on", voice.micOn);
+  $("#btnMicL").textContent = voice.micOn ? "🎙️ MIC ENCENDIDO" : "🎙️ MICRÓFONO";
+  $("#btnSpkL").textContent = voice.speakerOn ? "🔊" : "🔇";
+}
+voice.onChange(paintVoice);
+$("#btnMicL").addEventListener("click", toggleMic);
+$("#btnMicG").addEventListener("click", toggleMic);
+$("#btnSpkL").addEventListener("click", () => { voice.setSpeaker(!voice.speakerOn); paintVoice(); });
+
+// ---------------------------------------------------------------- botón atrás de Android y enlaces de invitación
+try { App.addListener("backButton", () => { if (current === "home") App.exitApp(); else back(); }); } catch {}
+const params = new URLSearchParams(location.search);
+const salaParam = (params.get("sala") || "").toUpperCase();
+if (salaParam) {
+  $("#inCode").value = salaParam;
+  history.length = 0;
+  show("join");
+  if (!inName.value.trim()) $("#joinErr").textContent = "Escribe tu nombre en el inicio y vuelve a entrar con el código";
+  history.push("home");
+}
+// prepara la conexión de fondo para que crear/unirse sea más rápido
+setTimeout(() => fb.init().catch(() => {}), 1500);
+
+// para pruebas
+window.__ofc = { get game() { return game; }, room, startSolo, pick, Game, hud };

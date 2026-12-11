@@ -1,0 +1,117 @@
+// Interfaz sobre el juego: marcador, medidor, botones, joystick y carteles
+const $ = (s) => document.querySelector(s);
+
+export function createHud() {
+  const el = {
+    bs: $("#bs"), rs: $("#rs"), clock: $("#clock"), mode: $("#modeTag"),
+    stabBox: $("#stabBox"), stabFill: $("#stabFill"), stabGhost: $("#stabGhost"), stabPct: $("#stabPct"), chair: $("#chairSvg"),
+    vHud: $("#volleyHUD"), vTxt: $("#volleyTxt"), vd: [$("#vd1"), $("#vd2"), $("#vd3")],
+    banner: $("#banner"), status: $("#status"), net: $("#netTag"),
+    boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"),
+    sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos") },
+  };
+  const last = {};
+  const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
+  let bannerT = null;
+
+  return {
+    banner(text, d = 1400, team) {
+      el.banner.textContent = text;
+      el.banner.className = "show" + (team === 0 ? " t0" : team === 1 ? " t1" : "");
+      clearTimeout(bannerT);
+      bannerT = setTimeout(() => el.banner.classList.remove("show"), d);
+    },
+    status(text) { el.status.textContent = text; },
+    hitShake() {
+      el.stabBox.classList.remove("hit"); void el.stabBox.offsetWidth; el.stabBox.classList.add("hit");
+    },
+    reset() { for (const k in last) delete last[k]; el.banner.className = ""; el.status.textContent = ""; },
+    update(s) {
+      set("bs", s.blue, (v) => (el.bs.textContent = v));
+      set("rs", s.red, (v) => (el.rs.textContent = v));
+      set("clock", s.clock, (v) => (el.clock.textContent = v));
+      set("mode", s.stage, (v) => (el.mode.textContent = v));
+      const pct = Math.round(Math.max(0, Math.min(100, s.stab)));
+      set("pct", pct, (v) => {
+        el.stabFill.style.width = v + "%";
+        el.stabPct.textContent = v + "%";
+        const c = v > 55 ? ["linear-gradient(180deg,#80ffdb,#2ec4b6 50%,#1b8a7f)", "#72efdd"] : v > 28 ? ["linear-gradient(180deg,#ffe169,#ffbe0b 50%,#b37400)", "#ffbe0b"] : ["linear-gradient(180deg,#ff8fa3,#ff595e 50%,#9e1922)", "#ff595e"];
+        el.stabFill.style.background = c[0]; el.stabPct.style.color = c[1]; el.chair.style.fill = c[1];
+      });
+      set("ghost", Math.round(s.ghost), (v) => (el.stabGhost.style.width = `calc(${Math.max(0, Math.min(100, v))}% - 3px)`));
+      set("regen", s.regen, (v) => el.stabFill.classList.toggle("regen", v));
+      // impulso
+      const bOn = s.boostT > 0, bCool = !bOn && s.boostCd > 0;
+      set("bOn", bOn, (v) => el.boost.classList.toggle("active", v));
+      set("bCool", bCool, (v) => el.boost.classList.toggle("cooling", v));
+      set("bTxt", bOn ? `⚡ ${s.boostT.toFixed(1)}s` : "IMPULSO", (v) => (el.boostLbl.textContent = v));
+      set("bCd", bCool ? s.boostCd.toFixed(1) + "s" : "", (v) => (el.boost.querySelector(".cd").textContent = v));
+      for (const k of ["turbo", "magnet", "chaos"]) {
+        const cd = s.cd[k] || 0, b = el.sk[k];
+        set("c" + k, cd > 0, (v) => b.classList.toggle("cooling", v));
+        set("ct" + k, cd > 0 ? cd.toFixed(1) + "s" : "", (v) => (b.querySelector(".cd").textContent = v));
+        const on = k === "turbo" ? s.turboOn : k === "magnet" ? s.magnetOn : s.chaosOn;
+        set("a" + k, !!on, (v) => b.classList.toggle("active", v));
+      }
+      set("act", s.action, (v) => (el.act.textContent = v));
+      // voleibol
+      if (s.volley) {
+        set("vshow", true, () => (el.vHud.style.display = "flex"));
+        const v = s.volley;
+        const txt = v.serve ? `SAQUE ${v.serveTeam === 0 ? "AZUL" : "ROJO"}` : (v.team === -1 || v.count === 0 ? "BALÓN LIBRE" : `TOQUES ${v.team === 0 ? "AZUL" : "ROJO"}: ${v.count}/3`);
+        set("vtxt", txt, (t) => { el.vTxt.textContent = t; el.vTxt.style.color = v.serve || v.team === -1 ? "#ffd166" : v.team === 0 ? "#6ec1ff" : "#ff7e7e"; });
+        set("vcount", v.serve ? 0 : v.count, (c) => el.vd.forEach((d, i) => d.classList.toggle("used", i < c)));
+      } else set("vshow", false, () => (el.vHud.style.display = "none"));
+      // estado de la conexión
+      if (s.net) {
+        const lagging = s.lag > 1500;
+        const txt = lagging ? "⚠ RECONECTANDO" : `● ${s.net}`;
+        set("net", txt, (t) => { el.net.textContent = t; el.net.className = "net show" + (lagging || s.net === "SERVIDOR" ? " warn" : ""); });
+      } else set("net", "", () => (el.net.className = "net"));
+    },
+  };
+}
+
+// Joystick flotante: aparece donde pongas el dedo en la mitad izquierda
+export function bindControls(getGame) {
+  const zone = $("#stickZone"), stick = $("#stick"), nub = $("#nub");
+  let pid = null, cx = 0, cy = 0;
+  const homeStyle = () => { stick.style.left = ""; stick.style.top = ""; stick.style.bottom = ""; };
+  const move = (e) => {
+    const r = stick.getBoundingClientRect(), max = r.width * 0.38;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const d = Math.hypot(dx, dy), k = d > max ? max / d : 1;
+    dx *= k; dy *= k;
+    nub.style.transform = `translate(${dx}px,${dy}px)`;
+    const g = getGame(); if (g) g.setStick(dx / max, dy / max);
+  };
+  zone.addEventListener("pointerdown", (e) => {
+    if (pid !== null) return;
+    pid = e.pointerId;
+    zone.setPointerCapture(pid);
+    const zr = zone.getBoundingClientRect();
+    const w = stick.offsetWidth;
+    stick.style.left = (e.clientX - zr.left - w / 2) + "px";
+    stick.style.top = (e.clientY - zr.top - w / 2) + "px";
+    stick.style.bottom = "auto";
+    cx = e.clientX; cy = e.clientY;
+    move(e);
+  });
+  zone.addEventListener("pointermove", (e) => { if (e.pointerId === pid) move(e); });
+  const up = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null; nub.style.transform = ""; homeStyle();
+    const g = getGame(); if (g) g.setStick(0, 0);
+  };
+  zone.addEventListener("pointerup", up);
+  zone.addEventListener("pointercancel", up);
+
+  const btn = (sel, what) => {
+    const b = $(sel);
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.classList.add("press"); const g = getGame(); if (g) g.press(what); });
+    const rel = () => b.classList.remove("press");
+    b.addEventListener("pointerup", rel); b.addEventListener("pointercancel", rel); b.addEventListener("pointerleave", rel);
+  };
+  btn("#btnAct", "act"); btn("#btnBoost", "boost");
+  btn("#skTurbo", "turbo"); btn("#skMagnet", "magnet"); btn("#skChaos", "chaos");
+}
