@@ -225,7 +225,7 @@ export class Game {
       bar.scale.set(1.6, 0.25, 1); bar.position.set(0, 2.62, 0); bar.renderOrder = 10;
       root.add(bar);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeNameTag(r.name, team, isLocal, !r.human), depthWrite: false, depthTest: false }));
-      tag.scale.set(2.5, 0.625, 1); tag.position.set(0, 3.12, 0); tag.renderOrder = 10;
+      tag.scale.set(2.2, 0.55, 1); tag.position.set(0, 3.08, 0); tag.renderOrder = 10;
       root.add(tag);
       const [hx, hz] = HOME[i];
       this.players.push({
@@ -565,7 +565,18 @@ export class Game {
     const used = this.vTeam === p.team ? this.vCount : 0;
     const elig = this.players.filter((t) => t.active && !t.human && t.team === p.team && t.state === "seated" && !(this.vTeam === t.team && this.vLast === t))
       .sort((a, b) => Math.hypot(a.x - land.x, a.z - land.z) - Math.hypot(b.x - land.x, b.z - land.z));
+    // si un compañero humano puede llegar, el balón es suyo: los bots solo cubren
+    const dl = (t) => Math.hypot(t.x - land.x, t.z - land.z);
+    const humans = this.players.filter((t) => t.active && t.human && t.team === p.team && t.state === "seated" && !(this.vTeam === t.team && this.vLast === t));
+    const hd = humans.length ? Math.min(...humans.map(dl)) : 99;
+    const humanBall = hd < 3.2 || (hd < 6 && hd < (elig[0] ? dl(elig[0]) : 99) + 0.8);
     let tx = baseX, tz = baseZ, boost = false;
+    if (humanBall && (landMine || nearMine) && !cannot) {
+      const h = humans.reduce((a, b) => (dl(a) < dl(b) ? a : b));
+      tx = clamp((baseX + land.x) * 0.5, minX, maxX);
+      tz = clamp(h.z > 0 ? h.z - 3.2 - p.slot : h.z + 3.2 + p.slot, -8.2, 8.2);
+      return this.steer(p, tx, tz, false, 2.6, 0.9, true);
+    }
     if (cannot) {
       tx = p.team === 0 ? clamp(baseX + 1.4, -15, -3.6) : clamp(baseX - 1.4, 3.6, 15);
       tz = clamp(-pz * 0.55, -7.8, 7.8);
@@ -707,6 +718,7 @@ export class Game {
   performAction(p, extraReach = 0) {
     if (p.state !== "seated" || this.phase === "END" || this.phase === "GOAL") return;
     if (this.phase === "SERVE") { if (p === this.server) this.executeServe(p); return; }
+    if (p.magnetT > 0) p.magnetT = 0; // al patear/lanzar se suelta el imán
     const px = p.x, pz = p.z, dx = Math.sin(p.heading), dz = Math.cos(p.heading);
     const goalX = p.team === 0 ? 16.6 : -16.6;
     const dist = Math.hypot(this.ballPos.x - px, this.ballPos.z - pz);
@@ -910,6 +922,7 @@ export class Game {
           if (this.sport === "basketball") {
             if (this.stealCd <= 0 && bv.y <= 1.8) { this.ballHolder = p; this.emit("s", { n: "bounce" }); break; }
           } else if (this.sport === "volleyball") {
+            if (!p.human && P.some((t) => t !== p && t.human && t.team === p.team && t.active && t.state === "seated" && !(this.vTeam === t.team && this.vLast === t) && Math.hypot(t.x - bp.x, t.z - bp.z) < 2.6)) continue;
             if (this.time - this.vLastHit < VOLLEY_HIT_CD) break;
             if (this.vTeam === p.team && this.vLast === p) break;
             const next = this.vTeam === p.team ? this.vCount + 1 : 1;
@@ -1382,21 +1395,28 @@ export class Game {
   }
 
   updateCamera(dt) {
-    const focusX = this.ballPos.x * 0.24 + (this.local && this.local.active ? this.local.x * 0.1 : 0);
-    const tx = clamp(focusX, -5, 5);
-    this.camX = lerp(this.camX || 0, tx, dt * 3.2);
-    const base = this.camBase;
+    // ancho de cancha visible según el ajuste de cámara; la distancia se calcula para la pantalla del teléfono
+    const W = { cerca: 21, media: 27, lejos: 36 }[this.settings.camera || "media"] || 27;
+    const hh = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), hw = hh * this.camera.aspect;
+    const dist = clamp(Math.max(W / (2 * hw), (W * 0.52) / (2 * hh)), 12, 48);
+    const L = this.local && this.local.active ? this.local : null;
+    let fx = L ? L.x * 0.62 + this.ballPos.x * 0.38 : this.ballPos.x * 0.7;
+    let fz = L ? L.z * 0.45 + this.ballPos.z * 0.3 : this.ballPos.z * 0.3;
+    const mx = Math.max(0, 19 - W / 2);
+    fx = clamp(fx, -mx, mx); fz = clamp(fz, -4.5, 4.5);
+    if (!this.camT) this.camT = { x: fx, z: fz, d: dist };
+    const k = Math.min(1, dt * 3.2);
+    this.camT.x += (fx - this.camT.x) * k; this.camT.z += (fz - this.camT.z) * k; this.camT.d += (dist - this.camT.d) * Math.min(1, dt * 4);
     let sx = 0, sy = 0;
-    if (this.shake > 0) { this.shake -= dt; sx = (Math.random() - 0.5) * this.shake * 0.6; sy = (Math.random() - 0.5) * this.shake * 0.6; }
-    this.camera.position.set(this.camX + sx, base.y + sy, base.z);
-    this.camera.lookAt(this.camX * 0.65, 0.4, this.ballPos.z * 0.12);
+    if (this.shake > 0) { this.shake -= dt; sx = (Math.random() - 0.5) * this.shake * 0.5; sy = (Math.random() - 0.5) * this.shake * 0.5; }
+    const d = this.camT.d;
+    this.camera.position.set(this.camT.x + sx, 0.4 + d * 0.66 + sy, this.camT.z + d * 0.75);
+    this.camera.lookAt(this.camT.x, 0.4, this.camT.z);
   }
 
   resize() {
     const w = innerWidth, h = innerHeight;
     this.camera.aspect = w / h;
-    const pf = w / h < 1 ? 1.45 : w / h < 1.5 ? 1.15 : 1;
-    this.camBase = { y: 23.5 * pf, z: 26.5 * pf };
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }

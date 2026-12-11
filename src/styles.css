@@ -21,8 +21,8 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 .floaty{position:absolute;font-size:clamp(26px,5vw,48px);filter:drop-shadow(0 8px 14px #0009);animation:floaty 6s ease-in-out infinite}
 .f1{left:6%;top:14%}.f2{left:44%;top:6%;animation-delay:-1s}.f3{right:5%;bottom:12%;animation-delay:-2s}.f4{left:38%;bottom:8%;animation-delay:-3s}.f5{left:22%;top:62%;font-size:24px;animation-delay:-4s}.f6{right:30%;top:10%;font-size:26px;animation-delay:-5s}
 @keyframes floaty{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-18px) rotate(10deg)}}
-.home-wrap{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(20px,5vw,70px);padding:calc(16px + var(--sat)) calc(20px + var(--sar)) calc(16px + var(--sab)) calc(20px + var(--sal));flex-wrap:wrap;overflow:auto}
-.home-left{max-width:430px}
+.home-wrap{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(16px,4vw,60px);padding:calc(12px + var(--sat)) calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));flex-wrap:nowrap;overflow:auto;min-height:0}
+.home-left{flex:1 1 0;min-width:0;max-width:440px}
 .logo{display:flex;align-items:center;gap:14px}
 .logo-chair svg{width:clamp(64px,11vw,96px);height:auto;filter:drop-shadow(0 10px 24px #ffd16655);animation:spin 9s ease-in-out infinite}
 @keyframes spin{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
@@ -33,7 +33,7 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 .name-field{display:flex;flex-direction:column;gap:6px;font-size:10px;font-weight:900;letter-spacing:.14em;color:var(--mut)}
 .name-field input{background:#0b1724cc;border:2px solid #ffffff2a;border-radius:12px;padding:11px 14px;color:#fff;font-size:17px;font-weight:800;outline:none;max-width:280px}
 .name-field input:focus{border-color:var(--gold)}
-.home-right{display:flex;flex-direction:column;gap:10px;width:min(340px,100%)}
+.home-right{display:flex;flex-direction:column;gap:10px;flex:0 0 clamp(250px,42vw,340px)}
 .big-btn{display:flex;align-items:center;gap:14px;text-align:left;border:0;border-radius:16px;padding:13px 16px;box-shadow:0 10px 26px #0008,inset 0 1px 0 #ffffff30;transition:transform .1s}
 .big-btn:active{transform:scale(.97)}
 .big-btn .bi{font-size:28px;width:44px;height:44px;border-radius:12px;background:#ffffff22;display:grid;place-items:center}
@@ -213,14 +213,36 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
   .btn-action{width:70px;height:70px}.btn-boost{width:54px;height:54px}.btn-skill{width:46px;height:46px;font-size:15px}
   .stability-hud{top:calc(54px + var(--sat))}
   #volleyHUD{top:calc(84px + var(--sat))}
-  .big-btn{padding:9px 14px}.big-btn .bi{width:38px;height:38px;font-size:22px}
-  .logo-main{font-size:58px}.tagline{font-size:12.5px;margin:8px 0}
   .lobby{gap:8px}.slot{min-height:36px;padding:6px 8px}
   .cards{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:7px}
   .card{min-height:0;padding:7px 9px}.arenas .card{min-height:0}
   .card .em{font-size:20px;display:inline}.card b{display:inline;margin-left:6px;font-size:12px}
   .card small{font-size:9.5px}
   h3{margin:8px 0 6px}
+}
+/* teléfonos en horizontal: todo el inicio cabe en una pantalla */
+@media (max-height:520px){
+  .home-wrap{gap:clamp(14px,3.5vw,40px)}
+  .logo{gap:10px}
+  .logo-chair svg{width:clamp(48px,13vh,70px)}
+  .logo-top{font-size:clamp(13px,4.2vh,20px);letter-spacing:.28em}
+  .logo-main{font-size:clamp(40px,15vh,64px)}
+  .logo-ed{font-size:8px;padding-bottom:6px}
+  .tagline{font-size:12px;line-height:1.4;margin:8px 0 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .name-field input{font-size:15px;padding:8px 12px;max-width:100%;width:100%}
+  .home-right{gap:clamp(5px,1.6vh,9px)}
+  .big-btn{padding:clamp(6px,2vh,11px) 12px;border-radius:14px;gap:10px}
+  .big-btn .bi{width:clamp(30px,9vh,40px);height:clamp(30px,9vh,40px);font-size:clamp(17px,5vh,24px);border-radius:10px}
+  .big-btn b{font-size:clamp(13px,4vh,16px)}
+  .big-btn small{font-size:clamp(9.5px,2.8vh,11px)}
+  .mini-btn{padding:clamp(6px,1.8vh,9px);font-size:11px}
+  .floaty{font-size:clamp(20px,7vh,34px)}
+}
+@media (max-height:340px){ .tagline{display:none} }
+@media (orientation:portrait){
+  .home-wrap{flex-direction:column;justify-content:center}
+  .home-left{flex:none;width:100%}
+  .home-right{flex:none;width:100%}
 }
 @media (max-width:700px) and (orientation:portrait){
   .lobby{flex-direction:column}

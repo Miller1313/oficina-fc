@@ -22,7 +22,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("ofc-" + k, JSON.stringify(v)); } catch {} },
 };
 const isLowEnd = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
-const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", sound: true, vibration: true }, store.get("settings", {}));
+const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "media", sound: true, vibration: true }, store.get("settings", {}));
 sfx.enabled = settings.sound;
 const inName = $("#inName");
 inName.value = store.get("name", "");
@@ -67,6 +67,7 @@ function bindChips(sel, get, setv) {
   return paint;
 }
 bindChips("#setQuality", () => settings.quality, (v) => { settings.quality = v; store.set("settings", settings); });
+bindChips("#setCamera", () => settings.camera, (v) => { settings.camera = v; store.set("settings", settings); });
 bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound; store.set("settings", settings); });
 bindChips("#setVib", () => (settings.vibration ? "1" : "0"), (v) => { settings.vibration = v === "1"; store.set("settings", settings); });
 
