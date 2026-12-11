@@ -243,13 +243,6 @@ function buildAzotea(group, dyn, scene) {
   const beacon = sph(group, 0.22, new THREE.MeshBasicMaterial({ color: 0xff3b3b }), -16, 8.6, -19, 10, 8, false);
   beacon.userData.dynamic = true;
   dyn.push((t) => { beacon.visible = Math.sin(t * 0.004) > 0; });
-  // guirnalda de bombillos
-  const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a0 });
-  for (const z of [-14, 14]) for (let i = 0; i <= 30; i++) {
-    const x = -18 + i * 1.2, sag = Math.sin((i / 30) * Math.PI) * 0.8;
-    sph(group, 0.09, bulb, x, 4.2 - sag, z, 6, 4, false);
-  }
-  for (const x of [-18, 18]) for (const z of [-14, 14]) cyl(group, 0.07, 0.07, 4.6, 8, dark, x, 1.9, z);
   // plantas en materos
   for (const [x, z] of [[-26, 0], [26, 0], [-26, -7], [26, 7]]) {
     rbox(group, 1.4, 0.8, 1.4, 0.06, mat(0x5b4636, 0.9), x, 0, z);
