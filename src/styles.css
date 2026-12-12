@@ -333,3 +333,50 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
 #emoteBar.show{display:flex}
 #emoteBar button{width:44px;height:44px;border-radius:12px;border:1px solid #ffffff22;background:#ffffff10;font-size:24px}
 #emoteBar button:active{transform:scale(.9)}
+
+/* =================== HUD compacto: marcador y equilibrio arriba a la izquierda =================== */
+.score{gap:clamp(8px,2vw,16px);padding:3px clamp(10px,2vw,16px);border-radius:12px}
+.tn{font-size:8.5px}
+.num{font-size:clamp(17px,3vw,22px)}
+.clock{font-size:clamp(13px,2.2vw,16px);min-width:50px}
+.mode-tag{font-size:8px}
+.stability-hud{top:calc(6px + var(--sat));left:calc(58px + var(--sal));transform:none;gap:6px;padding:4px 8px 4px 6px;border-radius:10px}
+.stability-hud.hit{animation:hudShake2 .24s ease-out}
+@keyframes hudShake2{0%,100%{transform:none}25%{transform:translateX(-4px)}60%{transform:translateX(3px)}}
+.stability-hud .chair-badge{width:18px;height:18px}
+.stability-hud .chair-badge svg{width:11px;height:11px}
+.stab-label{font-size:7px}
+.stab-pct{font-size:8px}
+.stab-casing{width:78px;height:7px}
+#volleyHUD{top:calc(52px + var(--sat))}
+#toasts{top:calc(52px + var(--sat))}
+@media (max-height:460px){ .stability-hud{top:calc(6px + var(--sat))} #volleyHUD{top:calc(50px + var(--sat))} }
+
+/* botón para adelantar la ronda */
+#btnSkip{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);display:none;pointer-events:auto;border:0;border-radius:14px;padding:14px 24px;font-size:16px;font-weight:950;letter-spacing:.05em;background:linear-gradient(135deg,#ffd166,#f4a63a);color:#1d1300;box-shadow:0 10px 30px #000a}
+#btnSkip.show{display:block;animation:pop .3s ease-out}
+
+/* =================== opacidad y distribución de botones =================== */
+:root{--ctl-op:1}
+.right-controls,#stick{opacity:var(--ctl-op)}
+.right-controls .btn-ctrl:active,.right-controls .btn-ctrl.press{opacity:1}
+/* ARCO: los botones rodean al de acción */
+.lay-arco .right-controls{width:215px;height:212px;display:block}
+.lay-arco .skills-row,.lay-arco .main-row{display:contents}
+.lay-arco .right-controls .btn-ctrl{position:absolute}
+.lay-arco #btnAct{right:0;bottom:0;width:84px;height:84px}
+.lay-arco #btnPass{right:94px;bottom:4px}
+.lay-arco #btnBoost{right:72px;bottom:86px;width:58px;height:58px}
+.lay-arco #skTurbo{right:152px;bottom:70px}
+.lay-arco #skMagnet{right:138px;bottom:138px}
+.lay-arco #skChaos{right:70px;bottom:156px}
+@media (max-height:400px){
+  .lay-arco .right-controls{transform:scale(.86);transform-origin:bottom right}
+}
+/* EN FILA: todo en una sola fila abajo */
+.lay-fila .right-controls{flex-direction:row;align-items:flex-end;gap:8px}
+.lay-fila .skills-row{gap:6px}
+.lay-fila .btn-skill{width:44px;height:44px;font-size:15px}
+.lay-fila .btn-boost{width:54px;height:54px}
+.lay-fila .btn-pass{width:54px;height:54px}
+.lay-fila .btn-action{width:72px;height:72px}

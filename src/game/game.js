@@ -79,7 +79,7 @@ export class Game {
     this.keys = {};
     this.stick = { x: 0, z: 0 };
     this.pending = { act: 0, boost: 0, turbo: 0, magnet: 0, chaos: 0, pass: 0 };
-    this.counters = { a: 0, b: 0, t: 0, m: 0, c: 0, p: 0, e: 0 };
+    this.counters = { a: 0, b: 0, t: 0, m: 0, c: 0, p: 0, e: 0, r: 0 };
     this.emoteIdx = 0;
     this.snapSeq = 0;
     this.lastSnapSent = 0;
@@ -338,6 +338,7 @@ export class Game {
   onRemoteInput(uid, inp) {
     const p = this.players.find((q) => q.human && q.uid === uid);
     if (!p || !inp) return;
+    if (p.lastCnt.r === undefined) p.lastCnt.r = 0;
     p.net.ax = clamp(+inp.ax || 0, -1, 1);
     p.net.az = clamp(+inp.az || 0, -1, 1);
     p.netT = performance.now();
@@ -348,6 +349,7 @@ export class Game {
     act("m", () => this.triggerSkill(p, "magnet"));
     act("c", () => this.triggerSkill(p, "chaos"));
     act("p", () => this.performPass(p, 0.45));
+    act("r", () => this.skipRound());
     act("e", () => this.emit("em", { i: p.idx, e: clamp(inp.ei | 0, 0, EMOTES.length - 1) }));
   }
   sendInput(force = false) {
@@ -785,6 +787,21 @@ export class Game {
     return { ax: clamp(ax, -1, 1), az: clamp(az, -1, 1), boost };
   }
 
+  allHumansOut() {
+    if (this.sport !== "dodgeball" && this.sport !== "royale") return false;
+    const hs = this.players.filter((q) => q.active && q.human);
+    return hs.length > 0 && hs.every((q) => q.out);
+  }
+  skipRound() {
+    if (!this.isSim || this.phase !== "PLAYING" || !this.allHumansOut()) return;
+    const alive = [0, 1].map((t) => this.players.filter((q) => q.active && q.team === t && !q.out).length);
+    if (alive[0] === alive[1]) { this.emit("b", { text: "RONDA EMPATADA · ¡OTRA!", d: 1400 }); this.resetPositions(); return; }
+    this.scorePoint(alive[0] > alive[1] ? 0 : 1, 1);
+  }
+  requestSkip() {
+    if (this.mode === "client") { this.counters.r++; this.sendInput(true); }
+    else this.skipRound();
+  }
   aliveFoes(p) { return this.players.filter((q) => q.active && q.team !== p.team && q.state === "seated" && !q.out); }
 
   dodgeBot(p, dt) {
@@ -802,7 +819,7 @@ export class Game {
       const vx = this.ballVel.x, vz = this.ballVel.z, sp = Math.hypot(vx, vz) || 1;
       const rx = p.x - bp.x, rz = p.z - bp.z;
       const along = (rx * vx + rz * vz) / sp;
-      if (along > 0 && along < 9) { const side = (rx * -vz + rz * vx) >= 0 ? 1 : -1; tx = p.x + (-vz / sp) * side * 3; tz = p.z + (vx / sp) * side * 3; if (Math.random() < 0.3 * this.botSkill()) boost = true; }
+      if (p.dodgeRoll && along > 0 && along < 7) { const side = (rx * -vz + rz * vx) >= 0 ? 1 : -1; tx = p.x + (-vz / sp) * side * 2.2; tz = p.z + (vx / sp) * side * 2.2; }
     } else if (!this.ballHolder && !this.dLive) {
       const mine = p.team === 0 ? bp.x <= 0.9 : bp.x >= -0.9;
       if (mine) {
@@ -893,7 +910,9 @@ export class Game {
       const sc = p.human ? ((dx * hx + dz * hz) / d) * 3 - d * 0.05 : -d + Math.random() * 3;
       if (sc > bs) { bs = sc; t = f; }
     }
-    const sp = 18;
+    const sp = 20;
+    const dodgeP = this.diff === "facil" ? 0.2 : this.diff === "dificil" ? 0.55 : 0.35;
+    for (const f of foes) f.dodgeRoll = !f.human && Math.random() < dodgeP;
     let tx, tz;
     if (t) { const d0 = Math.hypot(t.x - bp.x, t.z - bp.z); const lt = d0 / sp; tx = t.x + t.vx * lt; tz = t.z + t.vz * lt; }
     else { tx = bp.x + hx * 10; tz = bp.z + hz * 10; }
@@ -1190,6 +1209,20 @@ export class Game {
       }
     } else {
       this.ballHolder = null;
+      // quemado: el balón vivo quema a cualquier rival que toque
+      if (this.sport === "dodgeball" && this.dLive && bp.y < 2.4) {
+        for (const p of P) {
+          if (!p.active || p.state !== "seated" || p.out || p.team === this.dLive.team) continue;
+          const dx = bp.x - p.x, dz = bp.z - p.z, d = Math.hypot(dx, dz);
+          if (d < 1.4) {
+            const th = this.dLive.p; this.dLive = null;
+            if (th) th.goals++;
+            this.applyHit(p, 100, d > 0.01 ? -dx / d : 1, d > 0.01 ? -dz / d : 0, 9);
+            bv.x *= -0.25; bv.z *= -0.25; bv.y = 3.2;
+            break;
+          }
+        }
+      }
       for (const p of P) {
         if (!p.active || p.state !== "seated") continue;
         const dx = bp.x - p.x, dz = bp.z - p.z, d = Math.hypot(dx, dz);
@@ -1753,6 +1786,7 @@ export class Game {
       volley: this.sport === "volleyball" ? { serve: this.phase === "SERVE", serveTeam: this.server ? this.server.team : 0, team: this.vTeam, count: this.vCount } : null,
       net: this.session ? this.session.mode : null,
       lag: this.mode === "client" ? performance.now() - this.lastSnapRecv : 0,
+      skip: this.phase === "PLAYING" && this.allHumansOut(),
     });
   }
 

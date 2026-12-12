@@ -23,7 +23,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("ofc-" + k, JSON.stringify(v)); } catch {} },
 };
 const isLowEnd = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
-const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "media", sound: true, vibration: true, narrator: true }, store.get("settings", {}));
+const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "media", sound: true, vibration: true, narrator: true, opacity: "1", layout: "clasica" }, store.get("settings", {}));
 sfx.enabled = settings.sound;
 narrator.enabled = settings.narrator;
 const inName = $("#inName");
@@ -87,6 +87,15 @@ function bindChips(sel, get, setv) {
 }
 bindChips("#setQuality", () => settings.quality, (v) => { settings.quality = v; store.set("settings", settings); });
 bindChips("#setCamera", () => settings.camera, (v) => { settings.camera = v; store.set("settings", settings); });
+const applyControls = () => {
+  document.documentElement.style.setProperty("--ctl-op", settings.opacity);
+  document.body.classList.remove("lay-clasica", "lay-arco", "lay-fila");
+  document.body.classList.add("lay-" + settings.layout);
+};
+applyControls();
+bindChips("#setOpacity", () => String(settings.opacity), (v) => { settings.opacity = v; store.set("settings", settings); applyControls(); });
+bindChips("#setLayout", () => settings.layout, (v) => { settings.layout = v; store.set("settings", settings); applyControls(); });
+$("#btnSkip").addEventListener("click", () => { if (game) game.requestSkip(); });
 bindChips("#setNarr", () => (settings.narrator ? "1" : "0"), (v) => { settings.narrator = v === "1"; narrator.enabled = settings.narrator; store.set("settings", settings); });
 bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound;
 narrator.enabled = settings.narrator; store.set("settings", settings); });

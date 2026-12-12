@@ -8,6 +8,7 @@ export function createHud() {
     vHud: $("#volleyHUD"), vTxt: $("#volleyTxt"), vd: [$("#vd1"), $("#vd2"), $("#vd3")],
     banner: $("#banner"), status: $("#status"), net: $("#netTag"),
     boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"), pass: $("#btnPass"), passLbl: $("#passLbl"),
+    skip: $("#btnSkip"),
     sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos") },
   };
   const last = {};
@@ -54,6 +55,7 @@ export function createHud() {
         set("a" + k, !!on, (v) => b.classList.toggle("active", v));
       }
       set("act", s.action, (v) => (el.act.textContent = v));
+      set("skip", !!s.skip, (v) => el.skip.classList.toggle("show", v));
       set("pass", !!s.pass, (v) => (el.pass.style.display = v ? "" : "none"));
       set("passLbl", s.passLabel || "PASAR", (v) => (el.passLbl.textContent = v));
       // voleibol
