@@ -66,16 +66,34 @@ async function loadFile(url) {
 // quita el desplazamiento horizontal de la cadera para que no se salga de la silla
 function lockRoot(clip) {
   for (const t of clip.tracks) {
-    if (!/hips\.position$/i.test(t.name)) continue;
+    if (!/\.position$/i.test(t.name)) continue;
+    const k = boneKey(t.name.replace(/\.position$/i, ""));
+    if (k !== "" && k !== "hips" && k !== "pelvis") continue;
     const v = t.values, x0 = v[0], z0 = v[2];
     for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
   }
 }
 
-const boneKey = (n) => n.replace(/^mixamorig\d*[:_]?/i, "").toLowerCase();
+// nombres de huesos de Mixamo, 3ds Max Biped y Blender llevados a un nombre común
+const boneKey = (n) => n.replace(/^(mixamorig\d*|bip0*1?|biped|armature)[\s:_|]*/i, "").replace(/[\s:_.|-]/g, "").toLowerCase();
+const ALIAS = {
+  hips: ["hips", "pelvis", "hip"],
+  spine: ["spine"], spine1: ["spine1", "spine2", "chest"],
+  head: ["head"], headtop_end: ["headtopend", "headnub", "headend", "headtop"],
+  rightarm: ["rightarm", "rupperarm", "upperarmr", "rightupperarm"],
+  leftarm: ["leftarm", "lupperarm", "upperarml", "leftupperarm"],
+  rightforearm: ["rightforearm", "rforearm", "forearmr", "lowerarmr"],
+  leftforearm: ["leftforearm", "lforearm", "forearml", "lowerarml"],
+  rightupleg: ["rightupleg", "rthigh", "thighr", "upperlegr", "rightthigh"],
+  leftupleg: ["leftupleg", "lthigh", "thighl", "upperlegl", "leftthigh"],
+  rightleg: ["rightleg", "rcalf", "calfr", "lowerlegr", "shinr", "rightcalf"],
+  leftleg: ["leftleg", "lcalf", "calfl", "lowerlegl", "shinl", "leftcalf"],
+};
 export function findBones(root) {
+  const raw = {};
+  root.traverse((o) => { if (o.isBone || o.type === "Bone") { const k = boneKey(o.name); if (k && !raw[k]) raw[k] = o; } });
   const b = {};
-  root.traverse((o) => { if (o.isBone) { const k = boneKey(o.name); if (!b[k]) b[k] = o; } });
+  for (const [name, list] of Object.entries(ALIAS)) for (const a of list) if (raw[a]) { b[name] = raw[a]; break; }
   return b;
 }
 
@@ -202,7 +220,7 @@ export function playCustomClip(c, clip, now) {
 }
 
 const AY = new THREE.Vector3(0, 1, 0);
-export function updateCustom(v, dt, now) {
+export function updateCustom(v, dt, now, state) {
   const c = v.custom;
   if (!c) return;
   if (c.cur && now >= c.curEnd) { c.cur.fadeOut(0.35); c.idleA.reset().fadeIn(0.35).play(); c.cur = null; }
@@ -216,8 +234,12 @@ export function updateCustom(v, dt, now) {
     r.position.y += HIPS_ON_SEAT - hp.y;
     r.position.z += 0.02 - hp.z;
     r.position.x -= hp.x;
+    c.fitY = r.position.y;
     c.fitted = true;
   }
+  // al correr a buscar la silla se pone de pie
+  c.stand = THREE.MathUtils.lerp(c.stand || 0, state === "recovering" ? 1 : 0, Math.min(1, dt * 8));
+  if (c.fitted) r.position.y = c.fitY + c.stand * 0.75;
   r.updateMatrixWorld(true);
   // torso y cabeza
   rotBone(b.spine, AX, v.torso.rotation.x * 0.8, r);
@@ -227,10 +249,13 @@ export function updateCustom(v, dt, now) {
   const armR = v.arms[1].shoulder.rotation.x, armL = v.arms[0].shoulder.rotation.x;
   rotBone(b.rightarm, AX, (armR + 0.3) * 0.85, r);
   rotBone(b.leftarm, AX, (armL + 0.3) * 0.85, r);
+  rotBone(b.rightforearm, AX, v.arms[1].elbow.rotation.x * 0.8, r);
+  rotBone(b.leftforearm, AX, v.arms[0].elbow.rotation.x * 0.8, r);
   // piernas: patada y carrera
   const legR = v.legs[1].hip.rotation.x, legL = v.legs[0].hip.rotation.x;
-  rotBone(b.rightupleg, AX, legR * 0.7, r);
-  rotBone(b.rightleg, AX, legR * 0.9, r);
-  rotBone(b.leftupleg, AX, legL * 0.7, r);
-  rotBone(b.leftleg, AX, legL * 0.9, r);
+  const st = c.stand || 0;
+  rotBone(b.rightupleg, AX, legR * 0.7 + st * Math.PI * 0.45, r);
+  rotBone(b.leftupleg, AX, legL * 0.7 + st * Math.PI * 0.45, r);
+  rotBone(b.rightleg, AX, legR * 0.9 * (1 - st) - st * Math.PI * 0.4 + (st > 0.5 ? Math.max(0, -legR) * 0.8 : 0), r);
+  rotBone(b.leftleg, AX, legL * 0.9 * (1 - st) - st * Math.PI * 0.4 + (st > 0.5 ? Math.max(0, -legL) * 0.8 : 0), r);
 }

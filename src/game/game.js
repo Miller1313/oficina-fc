@@ -1573,7 +1573,7 @@ export class Game {
       v.emo.material.opacity = Math.min(1, p.emT * 2);
     } else v.emo.visible = false;
     v.tag.visible = v.bar.visible = !p.out;
-    if (v.custom) updateCustom(v, dt, this.time);
+    if (v.custom) updateCustom(v, dt, this.time, p.state);
     const ringPulse = p.ram || p.boostOn || p.turboOn || p.boostT > 0 || p.turboT > 0;
     v.ring.scale.setScalar(ringPulse ? 1 + Math.sin(t * 18) * 0.08 : 1);
 
