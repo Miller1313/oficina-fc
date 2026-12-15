@@ -28,7 +28,7 @@ jobs:
       - name: Construir el juego (web)
         run: |
           npm install --no-audit --no-fund
-          npx vite build
+          npm run build
       - uses: actions/configure-pages@v5
         with:
           enablement: true

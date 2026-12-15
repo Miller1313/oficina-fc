@@ -3,6 +3,7 @@ import { Share } from "@capacitor/share";
 import { App } from "@capacitor/app";
 import { Game, SPORTS, RULES, EMOTES } from "./game/game.js";
 import { narrator } from "./narrator.js";
+import { assets } from "./game/assets.js";
 import { ARENAS } from "./game/arenas.js";
 import { createHud, bindControls } from "./ui/hud.js";
 import { sfx } from "./audio.js";
@@ -26,6 +27,13 @@ const isLowEnd = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceM
 const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "media", sound: true, vibration: true, narrator: true, opacity: "1", layout: "clasica" }, store.get("settings", {}));
 sfx.enabled = settings.sound;
 narrator.enabled = settings.narrator;
+if (settings.models !== "clasico") assets.load();
+async function ensureAssets() {
+  if (settings.models === "clasico" || assets.ready) return;
+  loading(true, "Cargando personajes…");
+  await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]);
+  loading(false);
+}
 const inName = $("#inName");
 inName.value = store.get("name", "");
 const paintName = () => { $("#profName").textContent = inName.value.trim() || "Pon tu nombre"; };
@@ -96,9 +104,24 @@ applyControls();
 bindChips("#setOpacity", () => String(settings.opacity), (v) => { settings.opacity = v; store.set("settings", settings); applyControls(); });
 bindChips("#setLayout", () => settings.layout, (v) => { settings.layout = v; store.set("settings", settings); applyControls(); });
 $("#btnSkip").addEventListener("click", () => { if (game) game.requestSkip(); });
-bindChips("#setNarr", () => (settings.narrator ? "1" : "0"), (v) => { settings.narrator = v === "1"; narrator.enabled = settings.narrator; store.set("settings", settings); });
+bindChips("#setModels", () => settings.models || "propios", (v) => { settings.models = v; store.set("settings", settings); if (v !== "clasico") assets.load(); });
+bindChips("#setNarr", () => (settings.narrator ? "1" : "0"), (v) => { settings.narrator = v === "1"; narrator.enabled = settings.narrator;
+if (settings.models !== "clasico") assets.load();
+async function ensureAssets() {
+  if (settings.models === "clasico" || assets.ready) return;
+  loading(true, "Cargando personajes…");
+  await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]);
+  loading(false);
+} store.set("settings", settings); });
 bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound;
-narrator.enabled = settings.narrator; store.set("settings", settings); });
+narrator.enabled = settings.narrator;
+if (settings.models !== "clasico") assets.load();
+async function ensureAssets() {
+  if (settings.models === "clasico" || assets.ready) return;
+  loading(true, "Cargando personajes…");
+  await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]);
+  loading(false);
+} store.set("settings", settings); });
 bindChips("#setVib", () => (settings.vibration ? "1" : "0"), (v) => { settings.vibration = v === "1"; store.set("settings", settings); });
 
 // ---------------------------------------------------------------- configuración del partido
@@ -188,7 +211,8 @@ function stopGame() {
 }
 
 const BOT_NAMES = ["Godínez", "Contadora", "Pasante", "RRHH", "Gerente", "Cafetera", "Soporte", "Auditor"];
-function startSolo() {
+async function startSolo() {
+  await ensureAssets();
   const sport = resolve(pick.sport, Object.keys(SPORTS));
   const arena = resolve(pick.arena, Object.keys(ARENAS));
   const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
@@ -403,7 +427,8 @@ $("#btnStart").addEventListener("click", () => {
   fb.updateRoom(room.code, { status: "playing", start, snap: null, in: null }).catch((e) => toast(e.message));
 });
 
-function startOnline(r) {
+async function startOnline(r) {
+  await ensureAssets();
   const st = r.start;
   const isHost = r.host === fb.uid;
   session = new Session(room.code, isHost, r.host);

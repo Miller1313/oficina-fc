@@ -49,3 +49,25 @@ src/game/textures.js texturas generadas (canchas, balones, etiquetas)
 src/net/             Firebase, transporte de partida, señalización y voz
 scripts/patch-android.cjs  ajustes del proyecto Android (permisos, orientación, ícono)
 ```
+
+## Agregar personajes y animaciones (sin tocar código)
+
+1. Prepara el personaje en Mixamo (pose T, Skeleton LOD "No Fingers") y descárgalo como **FBX Binary, With Skin, T-pose**.
+2. En GitHub entra a la carpeta **`public/personajes`** → **Add file → Upload files** → arrastra el `.fbx` → **Commit changes**.
+3. Para animaciones: descárgalas de Mixamo como **FBX Binary, Without Skin, 30 fps** y súbelas igual a **`public/animaciones`**.
+4. GitHub compila solo la APK nueva y la versión web (pestaña Actions, ~3 min).
+
+Reglas de los nombres de las animaciones (el juego las reconoce por el nombre del archivo):
+
+| Si el nombre contiene | Se usa para |
+|---|---|
+| `idle` | Postura base sentado (necesaria; ya está `sitting_idle.fbx`) |
+| `clap`, `laugh` o cualquier otro nombre | Celebrar goles y emotes alegres |
+| `disapproval`, `angry`, `yell`, `sad`, `defeat` | Cuando le meten gol y emotes de enojo |
+| `thumb` | Emote 🤝 / pulgar arriba |
+
+- Si hay varios personajes, se reparten entre los 6 jugadores (cada uno con gorra del color de su equipo).
+- Todos deben ser riggeados en Mixamo para que compartan el mismo esqueleto.
+- Mantén cada personaje por debajo de ~5.000 triángulos para que corra en teléfonos de gama baja.
+- Para borrar uno: abre el archivo en GitHub → ⋯ → Delete file → Commit.
+- En el juego, Ajustes → Personajes permite volver a los muñecos clásicos.

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { sfx, vibrate } from "../audio.js";
 import { makeCharacter, makeChair, makeBalls, makeCart, buildGoalFrame, buildHoop, buildVolleyNet, VOLLEY_NET_TOP, VOLLEY_NET_BOTTOM, TEAM, mesh } from "./models.js";
 import { buildArena } from "./arenas.js";
+import { assets, makeCustomCharacter, playCustomClip, updateCustom } from "./assets.js";
 import { makeCourtTexture, createBarCanvas, drawBar, makeNameTag, emojiTex } from "./textures.js";
 
 export const SPORTS = {
@@ -255,7 +256,8 @@ export class Game {
       this.scene.add(root);
       const { chair, wheels } = makeChair(team);
       this.scene.add(chair);
-      const ch = makeCharacter(team, i % 3, [10, 7, 4, 9, 8, 11][i]);
+      const useCustom = assets.ready && assets.chars.length > 0 && this.settings.models !== "clasico";
+      const ch = useCustom ? makeCustomCharacter(team, i, team === 0 ? 0x2f78c6 : 0xc83a3a) : makeCharacter(team, i % 3, [10, 7, 4, 9, 8, 11][i]);
       root.add(ch.person);
       ch.stickGroup.visible = this.sport === "hockey";
       const isLocal = this.mode === "solo" ? i === 0 : (r.uid && r.uid === this.o.myUid);
@@ -379,6 +381,10 @@ export class Game {
       if (e.k) this.shake = Math.max(this.shake, 0.25);
     } else if (e.t === "g") {
       this.burstConfetti(e.x || 0, e.z || 0, e.team);
+      const C = assets.clips, pickA = (l) => (l && l.length ? l[Math.floor(Math.random() * l.length)] : null);
+      for (const q of this.players) if (q.active && q.v.custom && q.state === "seated" && Math.random() < 0.75) {
+        playCustomClip(q.v.custom, q.team === e.team ? pickA(C.celebrate) || C.thumbs : pickA(C.upset), this.time + Math.random() * 0.2);
+      }
       this.shake = 0.45;
       if (this.settings.vibration !== false) vibrate([60, 40, 90]);
     } else if (e.t === "x") {
@@ -388,7 +394,14 @@ export class Game {
     } else if (e.t === "st") this.hud.status(e.text);
     else if (e.t === "em") {
       const p = this.players[e.i];
-      if (p) { p.v.emo.material.map = emojiTex(EMOTES[e.e] || EMOTES[0]); p.v.emo.material.needsUpdate = true; p.emT = 2.4; }
+      if (p) {
+        p.v.emo.material.map = emojiTex(EMOTES[e.e] || EMOTES[0]); p.v.emo.material.needsUpdate = true; p.emT = 2.4;
+        if (p.v.custom) {
+          const C = assets.clips, pickA = (l) => (l && l.length ? l[Math.floor(Math.random() * l.length)] : null);
+          const clip = [C.laugh, pickA(C.celebrate), pickA(C.upset), C.clap, pickA(C.upset), C.thumbs, pickA(C.celebrate), C.thumbs || C.clap][e.e] || pickA(C.celebrate);
+          playCustomClip(p.v.custom, clip, this.time);
+        }
+      }
     } else if (e.t === "n") { this.hud.status(e.text); if (this.o.narrate) this.o.narrate(e.text, e.p || 0); }
   }
 
@@ -1556,6 +1569,7 @@ export class Game {
       v.emo.material.opacity = Math.min(1, p.emT * 2);
     } else v.emo.visible = false;
     v.tag.visible = v.bar.visible = !p.out;
+    if (v.custom) updateCustom(v, dt, this.time);
     const ringPulse = p.ram || p.boostOn || p.turboOn || p.boostT > 0 || p.turboT > 0;
     v.ring.scale.setScalar(ringPulse ? 1 + Math.sin(t * 18) * 0.08 : 1);
 
