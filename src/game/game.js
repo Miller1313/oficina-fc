@@ -279,6 +279,10 @@ export class Game {
       const emo = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(EMOTES[0]), depthWrite: false, depthTest: false }));
       emo.scale.set(1.1, 1.1, 1); emo.position.set(0, 3.9, 0); emo.renderOrder = 11; emo.visible = false;
       root.add(emo);
+      if (ch.custom) {
+        bar.position.y = 3.25; tag.position.y = 3.7; emo.position.y = 4.5;
+        if (arrow) arrow.position.y = 4.35;
+      }
       const [hx, hz] = HOME[i];
       this.players.push({
         idx: i, team, slot: i % 3, name: r.name, uid: r.uid || null, human: !!r.human, isLocal, active: true,
@@ -1559,13 +1563,13 @@ export class Game {
     const sp = Math.hypot(p.vx, p.vz);
     v.root.position.set(p.x, 0, p.z);
     v.root.rotation.y = p.heading;
-    if (v.arrow) { v.arrow.position.y = 3.75 + Math.sin(t * 5) * 0.08; v.arrow.rotation.y += dt * 2; v.arrow.visible = !(p.emT > 0); }
+    if (v.arrow) { v.arrow.position.y = (v.custom ? 4.35 : 3.75) + Math.sin(t * 5) * 0.08; v.arrow.rotation.y += dt * 2; v.arrow.visible = !(p.emT > 0); }
     if (p.emT > 0) {
       p.emT -= dt;
       v.emo.visible = true;
       const k = Math.min(1, (2.4 - p.emT) * 6);
       v.emo.scale.setScalar(1.15 * k * (1 + Math.sin(t * 10) * 0.05));
-      v.emo.position.y = 3.9 + (2.4 - p.emT) * 0.15;
+      v.emo.position.y = (v.custom ? 4.5 : 3.9) + (2.4 - p.emT) * 0.15;
       v.emo.material.opacity = Math.min(1, p.emT * 2);
     } else v.emo.visible = false;
     v.tag.visible = v.bar.visible = !p.out;

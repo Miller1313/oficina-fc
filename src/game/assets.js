@@ -7,7 +7,8 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 
 const fbx = new FBXLoader();
 const gltf = new GLTFLoader();
-const STAND_HEIGHT = 2.3; // altura del personaje de pie en unidades del juego
+const STAND_HEIGHT = 3.4; // altura del personaje de pie en unidades del juego
+const HIPS_ON_SEAT = 0.2; // altura de la cadera sobre el punto de apoyo (encima del cojín)
 
 export const assets = {
   ready: false,
@@ -184,7 +185,7 @@ export function makeCustomCharacter(team, idx, teamHex) {
   const C = assets.clips;
   let idleA = null;
   if (C.idle) { idleA = mixer.clipAction(C.idle); idleA.play(); idleA.time = Math.random() * C.idle.duration; }
-  const custom = { model, holder, bones, bind, mixer, idleA, actions, cur: null, curEnd: 0, hasIdle: !!C.idle };
+  const custom = { model, holder, bones, bind, mixer, idleA, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false };
   return { person, torso, head, arms, legs, stickGroup, custom };
 }
 
@@ -208,6 +209,15 @@ export function updateCustom(v, dt, now) {
   if (c.hasIdle) c.mixer.update(dt);
   else { for (const [b, q] of c.bind) b.quaternion.copy(q); sitStatic(c.bones, c.holder); }
   const b = c.bones, r = c.holder;
+  // la primera vez: medir dónde quedó la cadera y subir/bajar al personaje para que quede sentado sobre el cojín
+  if (!c.fitted && b.hips && r.parent) {
+    r.parent.updateMatrixWorld(true);
+    const hp = r.parent.worldToLocal(b.hips.getWorldPosition(new THREE.Vector3()));
+    r.position.y += HIPS_ON_SEAT - hp.y;
+    r.position.z += 0.02 - hp.z;
+    r.position.x -= hp.x;
+    c.fitted = true;
+  }
   r.updateMatrixWorld(true);
   // torso y cabeza
   rotBone(b.spine, AX, v.torso.rotation.x * 0.8, r);
