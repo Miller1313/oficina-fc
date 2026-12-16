@@ -810,8 +810,8 @@ profile.onChange(() => {
 // ---------------------------------------------------------------- tienda
 let shopTab = "char", shopSel = null, shopView = null;
 const shopItems = () => shopTab === "char"
-  ? [{ id: "clasico", nombre: "Muñeco Clásico", precio: 0, desc: "El de toda la vida, ligero para cualquier teléfono" }, ...assets.chars.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio || 0, desc: c.precio ? "Personaje 3D" : "Personaje 3D gratis" }))]
-  : shopTab === "chair" ? [...CHAIRS.map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc, color: c.frame })), ...assets.chairs.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio, desc: "Silla 3D · el cojín toma el color de tu equipo", model: true }))]
+  ? [{ id: "clasico", nombre: "Muñeco Clásico", precio: 0, desc: "El de toda la vida, ligero para cualquier teléfono" }, ...assets.chars.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio || 0, desc: c.precio ? "Personaje 3D animado" : "Personaje 3D animado · gratis" }))]
+  : shopTab === "chair" ? [...CHAIRS.map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc, color: c.frame })), ...assets.chairs.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio, desc: "Silla 3D · el cojín toma el color de tu equipo", model: true }))].sort((a, b) => a.precio - b.precio)
   : profile.catalog(shopTab).map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc + (c.emotes ? " · " + c.emotes.join(" ") : ""), icon: c.icon || (c.emotes && c.emotes[0]) }));
 const owns = (it) => (shopTab === "char" ? (it.id === "clasico" || profile.ownsChar(it.id, it.precio)) : shopTab === "chair" ? profile.ownsChair(it.id) : profile.owns(shopTab, it.id));
 const equipped = (it) => (shopTab === "char" ? myChar() === it.id : shopTab === "chair" ? profile.data.chair === it.id : shopTab === "fx" ? profile.data.fx === it.id : shopTab === "trail" ? profile.data.trail === it.id : false);
@@ -828,26 +828,43 @@ $$(".shop-tabs [data-shop]").forEach((b) => b.addEventListener("click", () => {
   $$(".shop-tabs [data-shop]").forEach((x) => x.classList.toggle("sel", x === b));
   renderShop();
 }));
+const KIND_LABEL = { char: "PERSONAJE", chair: "SILLA", fx: "EFECTO DE GOL", trail: "ESTELA", pack: "PACK DE EMOTES" };
 function renderShop() {
   const items = shopItems();
   if (!shopSel || !items.find((i) => i.id === shopSel)) shopSel = (items.find(equipped) || items[0]).id;
+  const coins = profile.data.coins;
   $("#shopGrid").innerHTML = items.map((it) => {
-    const st = equipped(it) ? `<span class="price eq">✔ EQUIPADO</span>` : owns(it) ? `<span class="price own">TUYO</span>` : `<span class="price">💵 ${it.precio.toLocaleString("es")}</span>`;
-    const ic = shopTab === "char" ? `<span class="ic">${it.id === "clasico" ? "🧍" : "🧑‍💼"}</span>` : shopTab === "chair" ? (it.model ? `<span class="ic">🪑</span>` : `<span class="swatch" style="background:#${it.color.toString(16).padStart(6, "0")}"></span>`) : `<span class="ic">${it.icon || "✨"}</span>`;
-    return `<div class="item ${it.id === shopSel ? "sel" : ""}" data-id="${esc(it.id)}">${ic}<b>${esc(it.nombre)}</b><small>${esc(it.desc || "")}</small>${st}</div>`;
+    const eq = equipped(it), own = owns(it);
+    const st = eq ? `<span class="pr eq">EQUIPADO</span>` : own ? `<span class="pr own">TUYO</span>` : `<span class="pr">💵 ${it.precio.toLocaleString("es")}</span>`;
+    const thumb = thumbCache.get(thumbKey(it));
+    const inner = thumb ? "" : shopTab === "char" ? (it.id === "clasico" ? "🧍" : "🧑‍💼") : shopTab === "chair" ? (it.model ? "🪑" : `<span class="sw" style="background:#${it.color.toString(16).padStart(6, "0")}"></span>`) : it.icon || "✨";
+    return `<div class="tile2 ${it.id === shopSel ? "sel" : ""} ${eq ? "eqd" : ""} ${!own && coins < it.precio ? "lock" : ""}" data-id="${esc(it.id)}"><span class="th" ${thumb ? `style="background-image:url(${thumb})"` : ""}>${inner}</span><b>${esc(it.nombre)}</b>${st}</div>`;
   }).join("");
   const it = items.find((i) => i.id === shopSel);
+  $("#shopKind").textContent = KIND_LABEL[shopTab];
   $("#shopName").textContent = it.nombre;
   $("#shopDesc").textContent = it.desc || "";
+  const tag = $("#shopTag");
+  tag.className = "stage-tag " + (equipped(it) ? "eq" : owns(it) ? "own" : "price");
+  tag.textContent = equipped(it) ? "✔ EQUIPADO" : owns(it) ? "TUYO" : `💵 ${it.precio.toLocaleString("es")}`;
+  const charName = (assets.getChar(myChar()) || { nombre: "Muñeco Clásico" }).nombre;
+  const chairName = (CHAIRS.find((c) => c.id === profile.data.chair) || assets.getChair(profile.data.chair) || CHAIRS[0]).name || (assets.getChair(profile.data.chair) || {}).nombre;
+  $("#shopCombo").innerHTML = shopTab === "char" ? `Así se ve <b>${esc(it.nombre)}</b> en tu silla <b>${esc(chairName)}</b>`
+    : shopTab === "chair" ? `Así se ve <b>${esc(charName)}</b> en la silla <b>${esc(it.nombre)}</b>`
+    : `Tienes 💵 <b>${coins.toLocaleString("es")}</b>`;
   const btn = $("#shopBtn");
   btn.disabled = false;
   if (equipped(it)) { btn.textContent = "✔ EQUIPADO"; btn.disabled = true; }
   else if (owns(it)) { btn.textContent = shopTab === "pack" ? "✔ YA ES TUYO" : "EQUIPAR"; btn.disabled = shopTab === "pack"; }
-  else if (profile.data.coins >= it.precio) btn.textContent = `COMPRAR · 💵 ${it.precio.toLocaleString("es")}`;
-  else { btn.textContent = `TE FALTAN 💵 ${(it.precio - profile.data.coins).toLocaleString("es")}`; btn.disabled = true; }
+  else if (coins >= it.precio) btn.textContent = `COMPRAR 💵 ${it.precio.toLocaleString("es")}`;
+  else { btn.textContent = `TE FALTAN 💵 ${(it.precio - coins).toLocaleString("es")}`; btn.disabled = true; }
   updateShopView();
+  queueThumbs();
 }
-$("#shopGrid").addEventListener("click", (e) => { const c = e.target.closest(".item"); if (c) { shopSel = c.dataset.id; renderShop(); } });
+$("#shopGrid").addEventListener("click", (e) => { const c = e.target.closest(".tile2"); if (c) { shopSel = c.dataset.id; renderShop(); } });
+const shopStep = (d) => { const items = shopItems(); const i = items.findIndex((x) => x.id === shopSel); shopSel = items[(i + d + items.length) % items.length].id; renderShop(); };
+$("#shopPrev").addEventListener("click", () => shopStep(-1));
+$("#shopNext").addEventListener("click", () => shopStep(1));
 $("#shopBtn").addEventListener("click", () => {
   const it = shopItems().find((i) => i.id === shopSel); if (!it) return;
   const kind = shopTab;
@@ -860,30 +877,105 @@ $("#shopBtn").addEventListener("click", () => {
   if (extra) profile.equipItem(kind, it.id); else profile.equip(kind, it.id);
   if (room.code) fb.updateMe(room.code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail }).catch(() => {});
   paintCoins(); paintEmotes();
+  if (kind === "chair") [...thumbCache.keys()].forEach((k) => k.startsWith("char|") && thumbCache.delete(k));
   renderShop();
 });
-// vista previa 3D del personaje sentado en su silla
+
+// ---- miniaturas 3D de cada personaje y silla (se dibujan una vez y se guardan)
+const thumbCache = new Map();
+let thumbR = null, thumbBusy = false;
+const thumbKey = (it) => (shopTab === "char" ? `char|${it.id}|${profile.data.chair}` : shopTab === "chair" ? `chair|${it.id}` : null);
+function buildModel(charId, chairId, withChar) {
+  const g = new THREE.Group();
+  const { chair } = makeChair(0, chairOf(chairId));
+  g.add(chair);
+  let ch = null;
+  if (withChar) {
+    const useCustom = charId !== "clasico" && assets.getChar(charId);
+    ch = useCustom ? makeCustomCharacter(0, charId, 0x2f78c6) : makeCharacter(0, 0, 10);
+    const root = new THREE.Group(); root.add(ch.person); g.add(root);
+  }
+  return { g, ch };
+}
+function frameCamera(cam, obj, pad = 1.15) {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const r = Math.max(sz.y * 0.5, sz.x * 0.5 / Math.max(0.6, cam.aspect), 1) * pad;
+  const d = r / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  cam.position.set(c.x, c.y + r * 0.35, c.z + d);
+  cam.lookAt(c.x, c.y, c.z);
+}
+function queueThumbs() {
+  if (thumbBusy || !["char", "chair"].includes(shopTab)) return;
+  const todo = shopItems().filter((it) => !thumbCache.has(thumbKey(it)));
+  if (!todo.length) return;
+  thumbBusy = true;
+  const tab = shopTab;
+  setTimeout(() => {
+    try {
+      if (!thumbR) {
+        thumbR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        thumbR.setSize(180, 200); thumbR.outputColorSpace = THREE.SRGBColorSpace;
+      }
+      const it = todo[0];
+      const sc = new THREE.Scene();
+      sc.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.7));
+      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(3, 6, 5); sc.add(dl);
+      const { g, ch } = tab === "char" ? buildModel(it.id, profile.data.chair, true) : buildModel(myChar(), it.id, false);
+      g.rotation.y = 0.55;
+      sc.add(g);
+      if (ch && ch.custom) { updateCustom(ch, 0.02, 0, "seated"); updateCustom(ch, 0.02, 0.02, "seated"); }
+      const cam = new THREE.PerspectiveCamera(30, 180 / 200, 0.1, 80);
+      frameCamera(cam, g, 1.05);
+      thumbR.render(sc, cam);
+      thumbCache.set(tab === "char" ? `char|${it.id}|${profile.data.chair}` : `chair|${it.id}`, thumbR.domElement.toDataURL("image/png"));
+      if (current === "shop" && shopTab === tab) {
+        const el = $(`#shopGrid .tile2[data-id="${CSS.escape(it.id)}"] .th`);
+        if (el) { el.style.backgroundImage = `url(${thumbCache.get(thumbKey(it))})`; el.textContent = ""; }
+      }
+    } catch (e) { console.warn("miniatura", e); thumbCache.set(thumbKey(todo[0]) || "x", ""); }
+    thumbBusy = false;
+    if (current === "shop") queueThumbs();
+  }, 30);
+}
+
+// vista previa 3D: personaje sentado en su silla sobre una tarima, se gira deslizando
 function startShopView() {
   if (shopView) return;
   const cv = $("#shopCanvas");
   const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   r.outputColorSpace = THREE.SRGBColorSpace;
+  r.shadowMap.enabled = true;
   const sc = new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.6));
-  const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(3, 6, 5); sc.add(dl);
-  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-  cam.position.set(0, 2.8, 7.2); cam.lookAt(0, 1.5, 0);
+  sc.add(new THREE.HemisphereLight(0xdfefff, 0x1a2a3a, 1.4));
+  const key = new THREE.SpotLight(0xffffff, 60, 30, 0.6, 0.5, 1.2); key.position.set(2.5, 8, 5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); sc.add(key);
+  const rim = new THREE.DirectionalLight(0x7cc4ff, 1.6); rim.position.set(-4, 3, -5); sc.add(rim);
+  // tarima
+  const podium = new THREE.Group(); sc.add(podium);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.05, 0.3, 48), new THREE.MeshStandardMaterial({ color: 0x1b2737, roughness: 0.35, metalness: 0.4 }));
+  top.position.y = -0.43; top.receiveShadow = true; podium.add(top);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.035, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = -0.28; podium.add(ring);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
   const holder = new THREE.Group(); sc.add(holder);
-  shopView = { r, sc, cam, holder, ch: null, last: performance.now(), raf: 0 };
+  shopView = { r, sc, cam, holder, ch: null, last: performance.now(), raf: 0, rot: 0.5, vel: 0, drag: null, needFrame: true };
+  // girar con el dedo
+  const st = $("#shopStage");
+  st.onpointerdown = (e) => { if (e.target.closest("button")) return; shopView.drag = { x: e.clientX }; st.setPointerCapture(e.pointerId); };
+  st.onpointermove = (e) => { const v = shopView; if (!v || !v.drag) return; const dx = e.clientX - v.drag.x; v.drag.x = e.clientX; v.rot += dx * 0.012; v.vel = dx * 0.012 * 30; };
+  st.onpointerup = st.onpointercancel = () => { if (shopView) shopView.drag = null; };
   const loop = (t) => {
     if (current !== "shop") { stopShopView(); return; }
     shopView.raf = requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (t - shopView.last) / 1000); shopView.last = t;
+    const v = shopView, dt = Math.min(0.05, (t - v.last) / 1000); v.last = t;
     const w = cv.clientWidth, h = cv.clientHeight;
-    if (w && h && (cv.width !== Math.round(w * r.getPixelRatio()) || cv.height !== Math.round(h * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    holder.rotation.y += dt * 0.6;
-    if (shopView.ch && shopView.ch.custom) updateCustom(shopView.ch, dt, t / 1000, "seated");
+    if (w && h && (cv.width !== Math.round(w * r.getPixelRatio()) || cv.height !== Math.round(h * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); v.needFrame = true; }
+    if (!v.drag) { v.vel *= Math.pow(0.05, dt); v.rot += (Math.abs(v.vel) > 0.05 ? v.vel : 0.35) * dt; }
+    holder.rotation.y = v.rot; podium.rotation.y = v.rot;
+    if (v.ch && v.ch.custom) updateCustom(v.ch, dt, t / 1000, "seated");
+    if (v.needFrame && holder.children.length) { frameCamera(cam, holder, 1.3); v.needFrame = false; }
     r.render(sc, cam);
   };
   shopView.raf = requestAnimationFrame(loop);
@@ -898,18 +990,19 @@ function updateShopView() {
   if (!shopView) return;
   const H = shopView.holder;
   while (H.children.length) H.remove(H.children[0]);
-  $("#shopCanvas").style.display = ["fx", "trail", "pack"].includes(shopTab) ? "none" : "";
-  $("#shopBig").style.display = ["fx", "trail", "pack"].includes(shopTab) ? "" : "none";
-  if (["fx", "trail", "pack"].includes(shopTab)) { const it = shopItems().find((i) => i.id === shopSel); $("#shopBig").textContent = it ? it.icon || "✨" : ""; return; }
+  const flat = ["fx", "trail", "pack"].includes(shopTab);
+  $("#shopCanvas").style.display = flat ? "none" : "";
+  $("#shopBig").style.display = flat ? "" : "none";
+  $(".stage-hint").style.display = flat ? "none" : "";
+  if (flat) { const it = shopItems().find((i) => i.id === shopSel); $("#shopBig").textContent = it ? it.icon || "✨" : ""; return; }
   const charId = shopTab === "char" ? shopSel : myChar();
   const chairId = shopTab === "chair" ? shopSel : profile.data.chair;
-  const { chair } = makeChair(0, chairOf(chairId));
-  H.add(chair);
-  const root = new THREE.Group(); H.add(root);
-  const useCustom = charId !== "clasico" && assets.getChar(charId);
-  const ch = useCustom ? makeCustomCharacter(0, charId, 0x2f78c6) : makeCharacter(0, 0, 10);
-  root.add(ch.person);
+  const { g, ch } = buildModel(charId, chairId, true);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  H.add(g);
   shopView.ch = ch;
+  if (ch && ch.custom) updateCustom(ch, 0.02, 0, "seated");
+  shopView.needFrame = true;
 }
 
 // ---------------------------------------------------------------- perfil y logros

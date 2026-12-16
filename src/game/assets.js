@@ -6,7 +6,32 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 
 import { setChairModelMaker } from "./models.js";
-const fbx = new FBXLoader();
+// las texturas que el FBX trae con rutas de otra computadora se buscan junto a los personajes
+const texManager = new THREE.LoadingManager();
+texManager.setURLModifier((url) => {
+  if (/^(data|blob):/i.test(url) || !/\.(png|jpe?g|tga|bmp|webp)$/i.test(url)) return url;
+  return "./personajes/" + url.split(/[\\/]/).pop();
+});
+let texPending = 0, texWait = [];
+texManager.onStart = () => {};
+texManager.itemStart = ((f) => (u) => { texPending++; f(u); })(texManager.itemStart.bind(texManager));
+texManager.itemEnd = ((f) => (u) => { texPending--; f(u); if (texPending <= 0) { texWait.forEach((r) => r()); texWait = []; } })(texManager.itemEnd.bind(texManager));
+texManager.itemError = ((f) => (u) => { f(u); })(texManager.itemError.bind(texManager));
+const texturesSettled = () => (texPending <= 0 ? Promise.resolve() : Promise.race([new Promise((r) => texWait.push(r)), new Promise((r) => setTimeout(r, 6000))]));
+// si una textura no existe, se quita para que el personaje no salga negro
+function dropMissingMaps(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m.map && !(m.map.image && (m.map.image.width || m.map.image.videoWidth))) {
+        m.map = null;
+        if (m.color && m.color.getHex() === 0x000000) m.color.setHex(0xbfc6cf);
+        m.needsUpdate = true;
+      }
+    }
+  });
+}
+const fbx = new FBXLoader(texManager);
 const gltf = new GLTFLoader();
 const STAND_HEIGHT = 3.4; // altura del personaje de pie en unidades del juego
 const HIPS_ON_SEAT = 0.1; // altura de la cadera sobre el punto de apoyo (encima del cojín)
@@ -49,8 +74,9 @@ export const assets = {
         // animaciones primero (la de sentado sirve para colocar al personaje en la silla)
         for (const url of m.animaciones || []) {
           try {
-            const { animations } = await loadFile(url);
+            const { scene: aScene, animations } = await loadFile(url);
             if (!animations || !animations.length) continue;
+            if (!this.animRig && aScene) this.animRig = aScene;
             const clip = animations[0];
             const name = url.split("/").pop().toLowerCase();
             clip.name = name;
@@ -64,12 +90,25 @@ export const assets = {
             else c.celebrate.push(clip);
           } catch (e) { console.warn("animación", url, e); }
         }
+        const pending = [];
         for (const entry of m.personajes || []) {
           const info = typeof entry === "string" ? { file: entry, id: entry.split("/").pop().replace(/\.\w+$/, "").toLowerCase(), nombre: entry.split("/").pop().replace(/\.\w+$/, ""), precio: 0 } : entry;
           try {
             const { scene, animations } = await loadFile(info.file);
             if (!this.clips.idle && animations && animations.length && /idle|sit/i.test(animations[0].name)) { this.clips.idle = animations[0]; lockRoot(this.clips.idle); }
-            this.chars.push(Object.assign(prepare(scene, this.clips.idle), info));
+            // el primer personaje que encaja con las animaciones sirve de molde para adaptarlas a los demás
+            if (!this.srcRig && this.clips.idle && clipFits(this.clips.idle, scene)) this.srcRig = SkeletonUtils.clone(scene);
+            pending.push({ scene, info });
+          } catch (e) { console.warn("personaje", info.file, e); }
+        }
+        await texturesSettled();
+        for (const { scene } of pending) dropMissingMaps(scene);
+        // si ningún personaje encaja, se usa el esqueleto que viene dentro de la animación
+        if (!this.srcRig && this.animRig) this.srcRig = this.animRig;
+        for (const { scene, info } of pending) {
+          try {
+            const clips = clipsFor(scene, this.srcRig);
+            this.chars.push(Object.assign(prepare(scene, clips ? clips.idle : this.clips.idle), info, { clips }));
           } catch (e) { console.warn("personaje", info.file, e); }
         }
       } catch (e) { console.warn("modelos", e); }
@@ -102,25 +141,115 @@ function lockRoot(clip) {
 
 // nombres de huesos de Mixamo, 3ds Max Biped y Blender llevados a un nombre común
 const boneKey = (n) => n.replace(/^(mixamorig\d*|bip0*1?|biped|armature)[\s:_|]*/i, "").replace(/[\s:_.|-]/g, "").toLowerCase();
-const ALIAS = {
-  hips: ["hips", "pelvis", "hip"],
-  spine: ["spine"], spine1: ["spine1", "spine2", "chest"],
-  head: ["head"], headtop_end: ["headtopend", "headnub", "headend", "headtop"],
-  rightarm: ["rightarm", "rupperarm", "upperarmr", "rightupperarm"],
-  leftarm: ["leftarm", "lupperarm", "upperarml", "leftupperarm"],
-  rightforearm: ["rightforearm", "rforearm", "forearmr", "lowerarmr"],
-  leftforearm: ["leftforearm", "lforearm", "forearml", "lowerarml"],
-  rightupleg: ["rightupleg", "rthigh", "thighr", "upperlegr", "rightthigh"],
-  leftupleg: ["leftupleg", "lthigh", "thighl", "upperlegl", "leftthigh"],
-  rightleg: ["rightleg", "rcalf", "calfr", "lowerlegr", "shinr", "rightcalf"],
-  leftleg: ["leftleg", "lcalf", "calfl", "lowerlegl", "shinl", "leftcalf"],
+// esqueleto completo con nombres comunes (para pasar animaciones de un esqueleto a otro)
+const side = (l, r) => ({ l, r });
+const CANON = {
+  hips: ["hips", "pelvis", "hip"], spine: ["spine"], spine1: ["spine1"], spine2: ["spine2", "chest"], neck: ["neck", "neck1"], head: ["head"],
 };
-export function findBones(root) {
+for (const [k, [L, R]] of Object.entries({
+  shoulder: [["leftshoulder", "lclavicle", "shoulderl", "claviclel"], ["rightshoulder", "rclavicle", "shoulderr", "clavicler"]],
+  arm: [["leftarm", "lupperarm", "upperarml", "leftupperarm"], ["rightarm", "rupperarm", "upperarmr", "rightupperarm"]],
+  forearm: [["leftforearm", "lforearm", "forearml", "lowerarml"], ["rightforearm", "rforearm", "forearmr", "lowerarmr"]],
+  hand: [["lefthand", "lhand", "handl"], ["righthand", "rhand", "handr"]],
+  upleg: [["leftupleg", "lthigh", "thighl", "upperlegl", "leftthigh"], ["rightupleg", "rthigh", "thighr", "upperlegr", "rightthigh"]],
+  leg: [["leftleg", "lcalf", "calfl", "shinl", "lowerlegl", "leftcalf"], ["rightleg", "rcalf", "calfr", "shinr", "lowerlegr", "rightcalf"]],
+  foot: [["leftfoot", "lfoot", "footl"], ["rightfoot", "rfoot", "footr"]],
+  toe: [["lefttoebase", "ltoe0", "toel", "toebasel", "lefttoe"], ["righttoebase", "rtoe0", "toer", "toebaser", "righttoe"]],
+})) { CANON["l" + k] = L; CANON["r" + k] = R; }
+export function canonBones(root) {
   const raw = {};
   root.traverse((o) => { if (o.isBone || o.type === "Bone") { const k = boneKey(o.name); if (k && !raw[k]) raw[k] = o; } });
   const b = {};
-  for (const [name, list] of Object.entries(ALIAS)) for (const a of list) if (raw[a]) { b[name] = raw[a]; break; }
+  for (const [name, list] of Object.entries(CANON)) for (const a of list) if (raw[a]) { b[name] = raw[a]; break; }
+  // esqueleto de Blender (Rigify): "spine" es la cadera y spine.001… sube hasta la cabeza
+  if (!raw.hips && !raw.pelvis && raw.spine && raw.spine003) {
+    b.hips = raw.spine; b.spine = raw.spine001; b.spine1 = raw.spine002; b.spine2 = raw.spine003;
+    b.neck = raw.spine004 || b.neck; b.head = raw.spine006 || raw.spine005 || b.head;
+  }
+  for (const k of Object.keys(b)) if (!b[k]) delete b[k];
   return b;
+}
+export function findBones(root) {
+  const c = canonBones(root);
+  return {
+    hips: c.hips, spine: c.spine, spine1: c.spine1 || c.spine2, head: c.head,
+    rightarm: c.rarm, leftarm: c.larm, rightforearm: c.rforearm, leftforearm: c.lforearm,
+    rightupleg: c.rupleg, leftupleg: c.lupleg, rightleg: c.rleg, leftleg: c.lleg,
+  };
+}
+
+// ¿la animación usa los mismos nombres de huesos que este personaje?
+export function clipFits(clip, root) {
+  const names = new Set();
+  root.traverse((o) => names.add(o.name));
+  const tr = clip.tracks.filter((t) => /\.quaternion$/.test(t.name));
+  if (!tr.length) return true;
+  const ok = tr.filter((t) => names.has(t.name.replace(/\.quaternion$/, ""))).length;
+  return ok / tr.length > 0.5;
+}
+// Pasa una animación de un esqueleto (src, en pose T) a otro (dst, en pose T) comparando
+// las rotaciones de cada hueso en el espacio del personaje. Se calcula una sola vez al cargar.
+export function retargetClip(clip, src, dst) {
+  const S = canonBones(src), D = canonBones(dst);
+  const depth = (o) => { let d = 0; for (let p = o.parent; p; p = p.parent) d++; return d; };
+  const keys = Object.keys(D).filter((k) => S[k]).sort((a, b) => depth(D[a]) - depth(D[b]));
+  if (keys.length < 6) return null;
+  src.updateMatrixWorld(true); dst.updateMatrixWorld(true);
+  const wq = (o) => o.getWorldQuaternion(new THREE.Quaternion());
+  const S0i = {}, D0 = {}, Drest = {};
+  for (const k of keys) { S0i[k] = wq(S[k]).invert(); D0[k] = wq(D[k]); Drest[k] = D[k].quaternion.clone(); }
+  // si un esqueleto está en pose A y el otro en pose T, alinear la dirección de cada hueso en reposo
+  const CHILD = { spine: "spine1", spine1: "spine2", neck: "head" };
+  for (const sd of ["l", "r"]) Object.assign(CHILD, { [sd + "shoulder"]: sd + "arm", [sd + "arm"]: sd + "forearm", [sd + "forearm"]: sd + "hand", [sd + "upleg"]: sd + "leg", [sd + "leg"]: sd + "foot" });
+  const wp = (o) => o.getWorldPosition(new THREE.Vector3());
+  for (const k of keys) {
+    const ch = CHILD[k];
+    if (!ch || !S[ch] || !D[ch]) continue;
+    const ds = wp(S[ch]).sub(wp(S[k])), dd = wp(D[ch]).sub(wp(D[k]));
+    if (ds.lengthSq() < 1e-10 || dd.lengthSq() < 1e-10) continue;
+    D0[k] = new THREE.Quaternion().setFromUnitVectors(dd.normalize(), ds.normalize()).multiply(D0[k]);
+  }
+  const srcRest = [];
+  src.traverse((o) => { if (o.isBone || o.type === "Bone") srcRest.push([o, o.quaternion.clone(), o.position.clone()]); });
+  const mixer = new THREE.AnimationMixer(src);
+  mixer.clipAction(clip).play();
+  const fps = 30, n = Math.max(2, Math.ceil(clip.duration * fps) + 1);
+  const times = new Float32Array(n), vals = {};
+  for (const k of keys) vals[k] = new Float32Array(n * 4);
+  const pw = new THREE.Quaternion();
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(clip.duration, i / fps);
+    times[i] = t;
+    mixer.setTime(t);
+    src.updateMatrixWorld(true);
+    for (const k of keys) {
+      const want = wq(S[k]).multiply(S0i[k]).multiply(D0[k]);
+      const b = D[k];
+      if (b.parent) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(pw); } else pw.identity();
+      b.quaternion.copy(pw.invert().multiply(want));
+      b.updateMatrixWorld(true);
+      b.quaternion.toArray(vals[k], i * 4);
+    }
+  }
+  mixer.stopAllAction(); mixer.uncacheRoot(src);
+  for (const [o, q, p] of srcRest) { o.quaternion.copy(q); o.position.copy(p); }
+  for (const k of keys) D[k].quaternion.copy(Drest[k]);
+  src.updateMatrixWorld(true); dst.updateMatrixWorld(true);
+  const tracks = keys.map((k) => new THREE.QuaternionKeyframeTrack(D[k].name + ".quaternion", times, vals[k]));
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+// copia de las animaciones adaptadas a este personaje (si su esqueleto es distinto)
+function clipsFor(scene, src) {
+  const C = assets.clips;
+  if (!C.idle || clipFits(C.idle, scene) || !src) return null;
+  const dst = SkeletonUtils.clone(scene);
+  const map = new Map();
+  const one = (c) => { if (!c) return null; if (!map.has(c)) { let r = null; try { r = retargetClip(c, src, dst); } catch (e) { console.warn("retarget", e); } map.set(c, r); } return map.get(c); };
+  const out = { idle: one(C.idle), clap: one(C.clap), laugh: one(C.laugh), thumbs: one(C.thumbs), upset: C.upset.map(one).filter(Boolean), celebrate: C.celebrate.map(one).filter(Boolean) };
+  if (!out.idle) return null;
+  out.byName = {};
+  for (const c of map.values()) if (c) out.byName[c.name] = c;
+  return out;
 }
 
 function prepare(src, idle) {
@@ -221,16 +350,17 @@ export function makeCustomCharacter(team, charId, teamHex) {
 
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  const C = assets.clips;
+  const C = tpl.clips || assets.clips;
   let idleA = null;
   if (C.idle) { idleA = mixer.clipAction(C.idle); idleA.play(); idleA.time = Math.random() * C.idle.duration; }
-  const custom = { model, holder, bones, bind, mixer, idleA, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false };
+  const custom = { model, holder, bones, bind, mixer, idleA, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false, clips: tpl.clips };
   return { person, torso, head, arms, legs, stickGroup, custom };
 }
 
 // reproduce una animación corta (celebrar, enojarse, emote) y vuelve a la de sentado
 export function playCustomClip(c, clip, now) {
   if (!c || !clip || !c.idleA) return;
+  if (c.clips) { clip = c.clips.byName[clip.name]; if (!clip) return; }
   let a = c.actions[clip.name];
   if (!a) { a = c.mixer.clipAction(clip); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; c.actions[clip.name] = a; }
   if (c.cur && c.cur !== a) c.cur.fadeOut(0.2);

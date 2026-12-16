@@ -101,15 +101,22 @@
 
 <!-- ===================== TIENDA ===================== -->
 <section class="screen" id="scr-shop">
-  <header class="bar"><button class="back" data-back>‹</button><h2>TIENDA</h2>
-    <div class="shop-tabs"><button class="sel" data-shop="char">🧑‍💼<span> PERSONAJES</span></button><button data-shop="chair">🪑<span> SILLAS</span></button><button data-shop="fx">🎊<span> GOLES</span></button><button data-shop="trail">💨<span> ESTELAS</span></button><button data-shop="pack">😎<span> EMOTES</span></button></div>
-    <div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
-  <div class="shop">
-    <div class="shop-grid" id="shopGrid"></div>
-    <div class="shop-side">
+  <header class="bar"><button class="back" data-back>‹</button><h2>TIENDA</h2><div class="coins big" style="margin-left:auto"><span>💵</span><b class="coinsVal">0</b></div></header>
+  <div class="shop2">
+    <div class="stage" id="shopStage">
       <canvas id="shopCanvas"></canvas><div id="shopBig" class="shop-big" style="display:none"></div>
-      <div class="shop-info"><b id="shopName">—</b><small id="shopDesc"></small></div>
-      <button class="cta" id="shopBtn">EQUIPAR</button>
+      <button class="stage-nav prev" id="shopPrev" aria-label="Anterior">‹</button>
+      <button class="stage-nav next" id="shopNext" aria-label="Siguiente">›</button>
+      <span class="stage-tag" id="shopTag"></span>
+      <div class="stage-info"><small id="shopKind">PERSONAJE</small><b id="shopName">—</b><span id="shopDesc"></span></div>
+      <span class="stage-hint">↔ desliza para girar</span>
+    </div>
+    <div class="catalog">
+      <nav class="cat-tabs shop-tabs">
+        <button class="sel" data-shop="char"><i>🧑‍💼</i>Personajes</button><button data-shop="chair"><i>🪑</i>Sillas</button><button data-shop="fx"><i>🎊</i>Goles</button><button data-shop="trail"><i>💨</i>Estelas</button><button data-shop="pack"><i>😎</i>Emotes</button>
+      </nav>
+      <div class="cat-grid" id="shopGrid"></div>
+      <div class="cat-foot"><span class="combo" id="shopCombo"></span><button class="cta" id="shopBtn">EQUIPAR</button></div>
     </div>
   </div>
 </section>
