@@ -153,14 +153,28 @@ function renderSetupCards() {
   const paint = () => {
     sc.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", c.dataset.v === pick.sport));
     ac.querySelectorAll(".card").forEach((c) => c.classList.toggle("sel", c.dataset.v === pick.arena));
-    $("#sportDesc").textContent = pick.sport === "random" ? "Que decida la suerte" : (SPORTS[pick.sport] || {}).desc || "";
-    $("#arenaDesc").textContent = pick.arena === "random" ? "Cualquier escenario" : (ARENAS[pick.arena] || {}).desc || "";
+    $("#sportDesc").textContent = pick.sport === "random" ? "🎲 Que decida la suerte" : (SPORTS[pick.sport] || {}).desc || "";
+    $("#arenaDesc").textContent = pick.arena === "random" ? "🎲 Cualquier escenario" : (ARENAS[pick.arena] || {}).desc || "";
+    paintSum();
   };
-  sc.onclick = (e) => { const c = e.target.closest(".card"); if (c) { pick.sport = c.dataset.v; paint(); } };
+  sc.onclick = (e) => { const c = e.target.closest(".card"); if (c) { pick.sport = c.dataset.v; paint(); setTimeout(() => setupTab("arena"), 220); } };
   ac.onclick = (e) => { const c = e.target.closest(".card"); if (c) { pick.arena = c.dataset.v; paint(); } };
   paint();
-  const selC = sc.querySelector(".sel"); if (selC) selC.scrollIntoView({ inline: "center", block: "nearest" });
 }
+function setupTab(t) {
+  $$(".sx-tabs [data-stab]").forEach((b) => b.classList.toggle("sel", b.dataset.stab === t));
+  $$(".sx-page").forEach((p) => p.classList.toggle("show", p.dataset.stab === t));
+}
+$$(".sx-tabs [data-stab]").forEach((b) => b.addEventListener("click", () => setupTab(b.dataset.stab)));
+function paintSum() {
+  const sp = pick.sport === "random" ? { emoji: "🎲", name: "ALEATORIO" } : SPORTS[pick.sport] || { emoji: "🎲", name: "ALEATORIO" };
+  const ar = pick.arena === "random" ? { emoji: "🎲", name: "Aleatorio" } : ARENAS[pick.arena] || { emoji: "🎲", name: "Aleatorio" };
+  const ru = RULES[pick.rules] ? RULES[pick.rules].name : "CLÁSICO";
+  const df = { facil: "FÁCIL", normal: "NORMAL", dificil: "DIFÍCIL" }[pick.diff] || "NORMAL";
+  $("#setupSum").innerHTML = `<button data-stab="sport"><span>${sp.emoji}</span><b>${esc(sp.name)}</b></button><button data-stab="arena"><span>${ar.emoji}</span><b>${esc(ar.name.toUpperCase())}</b></button><button data-stab="rules"><span>⚙️</span><b>${pick.minutes}' · ${ru}${pick.format === "torneo" ? " · TORNEO" : ""}${setupMode === "solo" ? " · " + df : ""}</b></button>`;
+}
+$("#setupSum").addEventListener("click", (e) => { const b = e.target.closest("[data-stab]"); if (b) setupTab(b.dataset.stab); });
+$(".sx-page.rules").addEventListener("click", () => setTimeout(paintSum, 0));
 // ---- lista de equipos (solo: tú + bots; en línea: cuántos bots por equipo)
 pick.slots = store.get("slots", { myTeam: 0, bots: [2, 3] });
 pick.botMode = "auto"; pick.botsT = [2, 2];
@@ -181,16 +195,16 @@ function renderRoster() {
   for (const t of [0, 1]) {
     const nb = setupBots(t, H);
     let html = H[t].map((h) => `<div class="rslot ${h.me ? "me" : "human"}"><span class="av">${h.me ? "⭐" : "🧑‍💼"}</span><span class="nm">${esc(h.name)}</span>${h.me ? "<span class='x'>TÚ</span>" : ""}</div>`).join("");
-    for (let i = 0; i < nb; i++) html += `<div class="rslot bot" data-t="${t}" data-a="del"><span class="av">🤖</span><span class="nm">Bot ${["Godínez", "Pasante", "Cafetera", "Auditor", "RRHH", "Soporte"][t * 3 + i]}</span><span class="x">✕</span></div>`;
-    for (let i = H[t].length + nb; i < 3; i++) html += `<div class="rslot empty" data-t="${t}" data-a="add">${setupMode === "solo" ? "＋ AGREGAR BOT" : "＋ BOT · o libre para un amigo"}</div>`;
+    for (let i = 0; i < nb; i++) html += `<div class="rslot bot" data-t="${t}" data-a="del"><span class="av">🤖</span><span class="nm">${["Godínez", "Pasante", "Cafetera", "Auditor", "RRHH", "Soporte"][t * 3 + i]}</span><span class="x">✕</span></div>`;
+    for (let i = H[t].length + nb; i < 3; i++) html += `<div class="rslot empty" data-t="${t}" data-a="add">＋ BOT</div>`;
     $("#rost" + t).innerHTML = html;
   }
   $("#rostSwap").style.display = setupMode === "solo" ? "" : "none";
-  $("#rostAuto").textContent = setupMode === "solo" ? "🤖 LLENAR CON BOTS" : pick.botMode === "auto" ? "🤖 AUTO: BOTS EN LIBRES" : "✋ MANUAL: TÚ ELIGES";
+  $("#rostAuto").textContent = setupMode === "solo" ? "🤖 LLENAR" : pick.botMode === "auto" ? "🤖 BOTS: AUTO" : "✋ BOTS: MANUAL";
   $("#rostAuto").classList.toggle("on", setupMode !== "solo" && pick.botMode === "auto");
-  $("#rostHelp").textContent = setupMode === "solo" ? "Toca un puesto libre para poner un bot · toca un bot para quitarlo"
-    : pick.botMode === "auto" ? "Los puestos que no ocupen tus amigos se llenan con bots. Toca un puesto para pasar a manual."
-    : "Los amigos que entren ocupan primero los puestos libres; toca un puesto para poner o quitar bots.";
+  $("#rostHelp").textContent = setupMode === "solo" ? "Toca ＋ para poner un bot · toca un bot para quitarlo"
+    : pick.botMode === "auto" ? "Los puestos que no usen tus amigos se llenan con bots"
+    : "Tus amigos ocupan los puestos libres · toca para poner o quitar bots";
 }
 function rosterTap(e) {
   const el = e.target.closest(".rslot[data-a]"); if (!el) return;
@@ -241,7 +255,7 @@ function openSetup(mode) {
   story = mode === "story" ? story : null;
   $("#setupStory").textContent = "";
   renderSetupCards(); paintMin(); paintRules(); paintFormat(); $("#rulesNote").textContent = RULE_NOTES[pick.rules] || RULE_NOTES.clasico;
-  renderRoster();
+  renderRoster(); setupTab("sport"); paintSum();
   const nm = pick.names || ["", ""];
   $("#inTeam0").value = nm[0] || ""; $("#inTeam1").value = nm[1] || "";
   show("setup");
@@ -271,7 +285,7 @@ $("#setupGo").addEventListener("click", () => {
   store.set("slots", pick.slots);
   if (setupMode === "solo") {
     const H = setupHumans();
-    if (!H[0].length + setupBots(0, H) || !H[1].length + setupBots(1, H)) return toast("Cada equipo necesita al menos un jugador");
+    if (H[0].length + setupBots(0, H) < 1 || H[1].length + setupBots(1, H) < 1) return toast("Cada equipo necesita al menos un jugador");
   }
   if (setupMode === "solo") startSolo();
   else if (setupMode === "host") createRoom();

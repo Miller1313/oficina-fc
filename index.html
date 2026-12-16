@@ -53,29 +53,32 @@
 
 <!-- ===================== CONFIGURAR PARTIDO ===================== -->
 <section class="screen" id="scr-setup">
-  <header class="bar"><button class="back" data-back>‹</button><h2 id="setupTitle">PARTIDO SOLO</h2><span id="setupStory" class="setup-story"></span></header>
-  <div class="setup2">
-    <div class="sx-left">
-      <div class="sx-sec"><div class="sx-h">DEPORTE <small id="sportDesc"></small></div><div class="rowpick" id="sportCards"></div></div>
-      <div class="sx-sec"><div class="sx-h">ESCENARIO <small id="arenaDesc"></small></div><div class="rowpick arenas" id="arenaCards"></div></div>
-      <div class="sx-opts">
-        <div class="sx-opt"><span>DURACIÓN</span><div class="seg chips" id="minChips"><span data-v="2">2'</span><span data-v="3" class="sel">3'</span><span data-v="5">5'</span></div></div>
-        <div class="sx-opt"><span>MODO</span><div class="seg chips" id="rulesChips"><span data-v="clasico">CLÁSICO</span><span data-v="puntos">PUNTOS</span><span data-v="caos">CAOS</span></div></div>
-        <div class="sx-opt"><span>FORMATO</span><div class="seg chips" id="formatChips"><span data-v="partido">PARTIDO</span><span data-v="torneo">TORNEO ×3</span></div></div>
-        <div class="sx-opt" id="diffBox"><span>BOTS</span><div class="seg chips" id="diffChips"><span data-v="facil">FÁCIL</span><span data-v="normal" class="sel">NORMAL</span><span data-v="dificil">DIFÍCIL</span></div></div>
+  <header class="bar sx-bar"><button class="back" data-back>‹</button><h2 id="setupTitle">PARTIDO SOLO</h2>
+    <nav class="sx-tabs"><button data-stab="sport" class="sel">1 · DEPORTE</button><button data-stab="arena">2 · ESCENARIO</button><button data-stab="rules">3 · REGLAS</button></nav>
+    <span id="setupStory" class="setup-story"></span></header>
+  <div class="sx3">
+    <div class="sx-panel">
+      <div class="sx-page show" data-stab="sport"><div class="gridpick sports" id="sportCards"></div><p class="sx-desc" id="sportDesc"></p></div>
+      <div class="sx-page" data-stab="arena"><div class="gridpick arenas" id="arenaCards"></div><p class="sx-desc" id="arenaDesc"></p></div>
+      <div class="sx-page rules" data-stab="rules">
+        <div class="sx-opt"><span>⏱ DURACIÓN</span><div class="seg chips" id="minChips"><span data-v="2">2 MIN</span><span data-v="3" class="sel">3 MIN</span><span data-v="5">5 MIN</span></div></div>
+        <div class="sx-opt"><span>⚙️ MODO</span><div class="seg chips" id="rulesChips"><span data-v="clasico">CLÁSICO</span><span data-v="puntos">A PUNTOS</span><span data-v="caos">CAOS</span></div></div>
+        <div class="sx-opt"><span>🏆 FORMATO</span><div class="seg chips" id="formatChips"><span data-v="partido">PARTIDO</span><span data-v="torneo">TORNEO ×3</span></div></div>
+        <div class="sx-opt" id="diffBox"><span>🤖 NIVEL DE LOS BOTS</span><div class="seg chips" id="diffChips"><span data-v="facil">FÁCIL</span><span data-v="normal" class="sel">NORMAL</span><span data-v="dificil">DIFÍCIL</span></div></div>
+        <p class="sx-desc" id="rulesNote"></p>
       </div>
-      <p class="note" id="rulesNote"></p>
     </div>
-    <div class="sx-right">
+    <aside class="sx-match">
+      <div class="sx-sum" id="setupSum"></div>
       <div class="rost">
         <div class="rost-team blue"><input id="inTeam0" maxlength="12" placeholder="AZUL" autocomplete="off"><div class="rost-slots" id="rost0"></div></div>
         <div class="rost-vs">VS</div>
         <div class="rost-team red"><input id="inTeam1" maxlength="12" placeholder="ROJO" autocomplete="off"><div class="rost-slots" id="rost1"></div></div>
       </div>
-      <div class="rost-tools"><button class="pill-btn" id="rostSwap">⇄ CAMBIAR DE EQUIPO</button><button class="pill-btn" id="rostAuto">🤖 LLENAR CON BOTS</button></div>
-      <p class="rost-help" id="rostHelp">Toca un puesto libre para poner un bot · toca un bot para quitarlo</p>
+      <div class="rost-tools"><button class="pill-btn" id="rostSwap">⇄ CAMBIAR</button><button class="pill-btn" id="rostAuto">🤖 LLENAR</button></div>
+      <p class="rost-help" id="rostHelp"></p>
       <button class="cta" id="setupGo">¡A JUGAR!</button>
-    </div>
+    </aside>
   </div>
 </section>
 
