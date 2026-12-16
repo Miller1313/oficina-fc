@@ -8,7 +8,8 @@ export function createHud() {
     vHud: $("#volleyHUD"), vTxt: $("#volleyTxt"), vd: [$("#vd1"), $("#vd2"), $("#vd3")],
     banner: $("#banner"), status: $("#status"), net: $("#netTag"),
     boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"), pass: $("#btnPass"), passLbl: $("#passLbl"),
-    skip: $("#btnSkip"),
+    skip: $("#btnSkip"), mini: $("#miniBanner"), replayTag: $("#replayTag"), actBtn: $("#btnAct"),
+    tnB: document.querySelector(".tn.blue"), tnR: document.querySelector(".tn.red"),
     sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos") },
   };
   const last = {};
@@ -23,6 +24,13 @@ export function createHud() {
       bannerT = setTimeout(() => el.banner.classList.remove("show"), d);
     },
     status(text) { el.status.textContent = text; },
+    mini(text, d = 1400, team) {
+      el.mini.textContent = text;
+      el.mini.className = "show" + (team === 0 ? " t0" : team === 1 ? " t1" : "");
+      clearTimeout(this._mt);
+      this._mt = setTimeout(() => el.mini.classList.remove("show"), d);
+    },
+    replay(on) { if (last.rp !== on) { last.rp = on; el.replayTag.classList.toggle("show", on); } },
     hitShake() {
       el.stabBox.classList.remove("hit"); void el.stabBox.offsetWidth; el.stabBox.classList.add("hit");
     },
@@ -56,13 +64,16 @@ export function createHud() {
       }
       set("act", s.action, (v) => (el.act.textContent = v));
       set("skip", !!s.skip, (v) => el.skip.classList.toggle("show", v));
+      set("charge", Math.round((s.charge || 0) * 20), (v) => { el.actBtn.style.setProperty("--charge", v / 20); el.actBtn.classList.toggle("charging", v > 0); el.actBtn.classList.toggle("full", v >= 19); });
+      if (s.teams) { set("tnB", s.teams[0], (v) => (el.tnB.textContent = v)); set("tnR", s.teams[1], (v) => (el.tnR.textContent = v)); }
       set("pass", !!s.pass, (v) => (el.pass.style.display = v ? "" : "none"));
       set("passLbl", s.passLabel || "PASAR", (v) => (el.passLbl.textContent = v));
       // voleibol
       if (s.volley) {
         set("vshow", true, () => (el.vHud.style.display = "flex"));
         const v = s.volley;
-        const txt = v.serve ? `SAQUE ${v.serveTeam === 0 ? "AZUL" : "ROJO"}` : (v.team === -1 || v.count === 0 ? "BALÓN LIBRE" : `TOQUES ${v.team === 0 ? "AZUL" : "ROJO"}: ${v.count}/3`);
+        const T = s.teams || ["AZUL", "ROJO"];
+        const txt = v.serve ? `SAQUE ${T[v.serveTeam]}` : (v.team === -1 || v.count === 0 ? "BALÓN LIBRE" : `TOQUES ${T[v.team]}: ${v.count}/3`);
         set("vtxt", txt, (t) => { el.vTxt.textContent = t; el.vTxt.style.color = v.serve || v.team === -1 ? "#ffd166" : v.team === 0 ? "#6ec1ff" : "#ff7e7e"; });
         set("vcount", v.serve ? 0 : v.count, (c) => el.vd.forEach((d, i) => d.classList.toggle("used", i < c)));
       } else set("vshow", false, () => (el.vHud.style.display = "none"));
@@ -116,6 +127,10 @@ export function bindControls(getGame) {
     const rel = () => b.classList.remove("press");
     b.addEventListener("pointerup", rel); b.addEventListener("pointercancel", rel); b.addEventListener("pointerleave", rel);
   };
-  btn("#btnAct", "act"); btn("#btnBoost", "boost"); btn("#btnPass", "pass");
+  btn("#btnBoost", "boost"); btn("#btnPass", "pass");
+  const act = $("#btnAct");
+  act.addEventListener("pointerdown", (e) => { e.preventDefault(); act.classList.add("press"); act.setPointerCapture(e.pointerId); const g = getGame(); if (g) g.actionDown(); });
+  const actUp = () => { act.classList.remove("press"); const g = getGame(); if (g) g.actionUp(); };
+  act.addEventListener("pointerup", actUp); act.addEventListener("pointercancel", actUp);
   btn("#skTurbo", "turbo"); btn("#skMagnet", "magnet"); btn("#skChaos", "chaos");
 }

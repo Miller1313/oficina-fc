@@ -15,6 +15,7 @@ export const assets = {
   chars: [],          // plantillas de personaje
   clips: { idle: null, clap: null, laugh: null, thumbs: null, upset: [], celebrate: [] },
   promise: null,
+  getChar(id) { return this.chars.find((c) => c.id === id) || null; },
   load() {
     if (this.promise) return this.promise;
     this.promise = (async () => {
@@ -40,12 +41,13 @@ export const assets = {
             else c.celebrate.push(clip);
           } catch (e) { console.warn("animación", url, e); }
         }
-        for (const url of m.personajes || []) {
+        for (const entry of m.personajes || []) {
+          const info = typeof entry === "string" ? { file: entry, id: entry.split("/").pop().replace(/\.\w+$/, "").toLowerCase(), nombre: entry.split("/").pop().replace(/\.\w+$/, ""), precio: 0 } : entry;
           try {
-            const { scene, animations } = await loadFile(url);
+            const { scene, animations } = await loadFile(info.file);
             if (!this.clips.idle && animations && animations.length && /idle|sit/i.test(animations[0].name)) { this.clips.idle = animations[0]; lockRoot(this.clips.idle); }
-            this.chars.push(prepare(scene, this.clips.idle));
-          } catch (e) { console.warn("personaje", url, e); }
+            this.chars.push(Object.assign(prepare(scene, this.clips.idle), info));
+          } catch (e) { console.warn("personaje", info.file, e); }
         }
       } catch (e) { console.warn("modelos", e); }
       this.ready = true;
@@ -150,8 +152,20 @@ export function rotBone(bone, axis, angle, root) {
 }
 
 // crea un personaje listo para el juego (misma forma que makeCharacter)
-export function makeCustomCharacter(team, idx, teamHex) {
-  const tpl = assets.chars[idx % assets.chars.length];
+// materiales con un leve brillo del color del equipo (para distinguir equipos sin gorras)
+const teamMats = new Map();
+function tintFor(m, teamHex) {
+  const k = m.uuid + "|" + teamHex;
+  if (!teamMats.has(k)) {
+    const c = m.clone();
+    if (c.emissive) { c.emissive = new THREE.Color(teamHex); c.emissiveIntensity = 0.22; }
+    teamMats.set(k, c);
+  }
+  return teamMats.get(k);
+}
+
+export function makeCustomCharacter(team, charId, teamHex) {
+  const tpl = assets.getChar(charId) || assets.chars[0];
   const person = new THREE.Group();
   person.position.set(0, 1.02, 0.05);
   const holder = new THREE.Group();
@@ -164,23 +178,9 @@ export function makeCustomCharacter(team, idx, teamHex) {
   const bind = new Map();
   model.traverse((o) => { if (o.isBone) bind.set(o, o.quaternion.clone()); });
 
-  // gorra del color del equipo (se ve bien desde la cámara)
-  if (bones.head) {
-    const top = bones.headtop_end;
-    const dir = top ? top.position.clone() : new THREE.Vector3(0, 18, 0);
-    const len = dir.length() || 18;
-    const capG = new THREE.Group();
-    capG.position.copy(dir.clone().multiplyScalar(0.62));
-    capG.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    const mat = new THREE.MeshStandardMaterial({ color: teamHex, roughness: 0.55 });
-    const r = len * 0.62;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.75, r * 0.75, r * 0.08, 14, 1, false, -Math.PI / 2, Math.PI), mat);
-    brim.position.set(0, 0, r * 0.55);
-    dome.castShadow = true;
-    capG.add(dome, brim);
-    bones.head.add(capG);
-  }
+  model.traverse((o) => {
+    if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => tintFor(m, teamHex)) : tintFor(o.material, teamHex);
+  });
 
   // palo de hockey en la mano
   const stickGroup = new THREE.Group();

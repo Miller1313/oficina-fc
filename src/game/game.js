@@ -42,13 +42,15 @@ const PH = {
   ten: ["¡Quedan diez segundos!", "¡Diez segundos, se acaba!"],
   end: ["¡Se acabó! Gana el {team}, {b} a {r}. ¡Qué partidazo!", "¡Final del expediente! El {team} se lleva la victoria."],
   tie: ["¡Se acabó! Empate."],
+  special: ["¡Tiro especial de {name}! ¡Esa iba con fuego!", "¡Qué cañonazo de {name}!", "¡Disparo de fuego de {name}!"],
 };
 const HOME = [[-5.5, 0], [-10.5, -5.2], [-10.5, 5.2], [5.5, 0], [10.5, -5.2], [10.5, 5.2]];
 const ST = { seated: 0, fallen: 1, recovering: 2 };
 const STN = ["seated", "fallen", "recovering"];
 const MAX_STAB = 100;
 const CD_MAX = { turbo: 7.5, magnet: 9.0, chaos: 11.0 };
-const teamName = (t) => (t === 0 ? "equipo azul" : "equipo rojo");
+let TN = ["AZUL", "ROJO"];
+const teamName = (t) => "equipo " + (TN[t] || (t === 0 ? "azul" : "rojo")).toLowerCase();
 const VOLLEY_HIT_CD = 0.38;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -65,6 +67,11 @@ export class Game {
     this.minutes = opts.minutes || 3;
     this.diff = opts.difficulty || "normal";
     this.rules = opts.rules || "clasico";
+    this.tn = (opts.teamNames || ["AZUL", "ROJO"]).map((x, i) => (String(x || "").trim().slice(0, 12).toUpperCase() || (i ? "ROJO" : "AZUL")));
+    TN = this.tn;
+    this.chairSkins = opts.chairSkins || {};
+    this.tourLabel = opts.tourLabel || "";
+    this.rec = []; this.recT = 0; this.replay = null; this.fireT = 0; this.charge = null; this.actPow = 0;
     this.target = TARGET[this.sport] || 5;
     this.cdMul = this.rules === "caos" ? 0.45 : 1;
     this.half = this.sport === "volleyball" || this.sport === "dodgeball";
@@ -213,6 +220,14 @@ export class Game {
     this.shockMesh.rotation.x = -Math.PI / 2;
     this.shockVis = 0;
     this.cartObj = makeCart(this.scene);
+    this.cartWarn = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex("⚠️"), depthTest: false, depthWrite: false }));
+    this.cartWarn.scale.set(1.3, 1.3, 1); this.cartWarn.position.set(0, 2.4, 0); this.cartWarn.renderOrder = 12;
+    this.cartObj.root.add(this.cartWarn);
+    const FN = 40, fg = new THREE.BufferGeometry();
+    fg.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(FN * 3), 3));
+    this.fire = new THREE.Points(fg, new THREE.PointsMaterial({ color: 0xff7a1a, size: 0.42, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.fire.frustumCulled = false; this.fire.visible = false; this.fireIdx = 0;
+    this.scene.add(this.fire);
     // marcador de aterrizaje del balón (voleibol)
     this.landMark = mesh(new THREE.RingGeometry(0.25, 0.45, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }), this.scene, 0, -0.25, 0, false);
     this.landMark.rotation.x = -Math.PI / 2;
@@ -254,14 +269,16 @@ export class Game {
       const team = i < 3 ? 0 : 1;
       const root = new THREE.Group();
       this.scene.add(root);
-      const { chair, wheels } = makeChair(team);
+      const { chair, wheels } = makeChair(team, r.chairSkin || null);
       this.scene.add(chair);
-      const useCustom = assets.ready && assets.chars.length > 0 && this.settings.models !== "clasico";
-      const ch = useCustom ? makeCustomCharacter(team, i, team === 0 ? 0x2f78c6 : 0xc83a3a) : makeCharacter(team, i % 3, [10, 7, 4, 9, 8, 11][i]);
+      const wantClassic = r.char === "clasico" || this.settings.models === "clasico";
+      const useCustom = assets.ready && assets.chars.length > 0 && !wantClassic;
+      const ch = useCustom ? makeCustomCharacter(team, r.char, team === 0 ? 0x2f78c6 : 0xc83a3a) : makeCharacter(team, i % 3, [10, 7, 4, 9, 8, 11][i]);
       root.add(ch.person);
       ch.stickGroup.visible = this.sport === "hockey";
       const isLocal = this.mode === "solo" ? i === 0 : (r.uid && r.uid === this.o.myUid);
-      const ring = mesh(new THREE.RingGeometry(0.62, 0.78, 32), new THREE.MeshBasicMaterial({ color: isLocal ? 0xffd166 : TEAM[team].ring, transparent: true, opacity: isLocal ? 0.85 : 0.3, side: THREE.DoubleSide, depthWrite: false }), root, 0, -0.25, 0, false);
+      const ring = mesh(new THREE.RingGeometry(0.6, 0.86, 36), new THREE.MeshBasicMaterial({ color: isLocal ? 0xffd166 : TEAM[team].ring, transparent: true, opacity: isLocal ? 0.9 : 0.6, side: THREE.DoubleSide, depthWrite: false }), root, 0, -0.25, 0, false);
+      if (isLocal) { const r2 = mesh(new THREE.RingGeometry(0.9, 1.0, 36), new THREE.MeshBasicMaterial({ color: TEAM[team].ring, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }), root, 0, -0.25, 0, false); r2.rotation.x = -Math.PI / 2; }
       ring.rotation.x = -Math.PI / 2;
       // flecha sobre mi jugador
       let arrow = null;
@@ -294,6 +311,7 @@ export class Game {
         net: { ax: 0, az: 0 }, netT: 0, lastCnt: { a: 0, b: 0, t: 0, m: 0, c: 0 },
         sx: hx, sz: hz, svx: 0, svz: 0, sh: 0, // datos recibidos (cliente)
         out: false, emT: 0, dashT: 0, dashCd: 0, holdT: 0, empty: !!r.empty,
+        st: { goals: 0, passes: 0, steals: 0, knocks: 0, specials: 0, specialGoals: 0 },
         v: { root, chair, wheels, ...ch, ring, arrow, hb, bar, tag, emo, barT: 0, lastBar: "" },
       });
     });
@@ -307,26 +325,47 @@ export class Game {
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
       if (e.repeat) { this.keys[e.code] = true; return; }
       this.keys[e.code] = true;
-      if (e.code === "Space" || e.code === "KeyJ") this.press("act");
+      if (e.code === "Space" || e.code === "KeyJ") this.actionDown();
       if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyK") this.press("boost");
       if (e.code === "KeyF" || e.code === "KeyL") this.press("pass");
       if (e.code === "Digit1" || e.code === "KeyQ") this.press("turbo");
       if (e.code === "Digit2" || e.code === "KeyE") this.press("magnet");
       if (e.code === "Digit3" || e.code === "KeyR") this.press("chaos");
     };
-    this.onKeyUp = (e) => { this.keys[e.code] = false; };
+    this.onKeyUp = (e) => { this.keys[e.code] = false; if (e.code === "Space" || e.code === "KeyJ") this.actionUp(); };
     addEventListener("keydown", this.onKeyDown);
     addEventListener("keyup", this.onKeyUp);
   }
   setStick(x, z) { this.stick.x = x; this.stick.z = z; }
-  press(what) {
+  press(what, pw = 0) {
     sfx.init();
     if (!this.local) return;
+    if (what === "act") this.actPow = pw;
     if (this.mode === "client") {
       const map = { act: "a", boost: "b", turbo: "t", magnet: "m", chaos: "c", pass: "p" };
       this.counters[map[what]]++;
       this.sendInput(true);
     } else this.pending[what]++;
+  }
+  // botón de acción: si tienes el balón, mantenerlo presionado carga un tiro especial
+  canCharge() {
+    const p = this.local;
+    if (!p || !p.active || p.state !== "seated" || this.phase !== "PLAYING") return false;
+    if (["volleyball", "royale"].includes(this.sport)) return false;
+    if (HELD.includes(this.sport)) return this.ballHolder === p;
+    return Math.hypot(this.ballPos.x - p.x, this.ballPos.z - p.z) < 2.6 && this.ballPos.y < 2.2;
+  }
+  actionDown() {
+    sfx.init();
+    if (this.canCharge()) this.charge = { t0: this.time };
+    else this.press("act");
+  }
+  actionUp() {
+    if (!this.charge) return;
+    const held = this.time - this.charge.t0;
+    this.charge = null;
+    const pw = held < 0.18 ? 0 : clamp((held - 0.1) / 0.85, 0, 1);
+    this.press("act", pw);
   }
   emote(i) {
     if (!this.local) return;
@@ -349,7 +388,7 @@ export class Game {
     p.net.az = clamp(+inp.az || 0, -1, 1);
     p.netT = performance.now();
     const act = (k, fn) => { const v = inp[k] | 0; if (v > p.lastCnt[k]) { const n = Math.min(3, v - p.lastCnt[k]); p.lastCnt[k] = v; for (let i = 0; i < n; i++) fn(); } };
-    act("a", () => this.performAction(p, 0.45));
+    act("a", () => this.performAction(p, 0.45, false, clamp(+inp.pw || 0, 0, 1)));
     act("b", () => this.triggerBoost(p));
     act("t", () => this.triggerSkill(p, "turbo"));
     act("m", () => this.triggerSkill(p, "magnet"));
@@ -363,7 +402,7 @@ export class Game {
     if (!force && now - this.lastInputSent < 50) return;
     this.lastInputSent = now;
     const { ax, az } = this.localAxes();
-    this.session.sendInput({ ax: r2(ax), az: r2(az), ...this.counters, ei: this.emoteIdx });
+    this.session.sendInput({ ax: r2(ax), az: r2(az), ...this.counters, ei: this.emoteIdx, pw: r2(this.actPow || 0) });
   }
 
   // ------------------------------------------------------------------ eventos (sonidos, carteles, golpes)
@@ -378,13 +417,15 @@ export class Game {
     this.seenEvents.add(e.id);
     if (this.seenEvents.size > 300) this.seenEvents = new Set([...this.seenEvents].slice(-150));
     if (e.t === "s") sfx.play(e.n);
-    else if (e.t === "b") this.hud.banner(e.text, e.d || 1400, e.c);
+    else if (e.t === "b") { if (e.s) this.hud.mini(e.text, e.d || 1400, e.c); else this.hud.banner(e.text, e.d || 1400, e.c); }
+    else if (e.t === "sp") { this.fireT = 1.4; this.hud.mini("🔥 ¡TIRO ESPECIAL!" + (this.players[e.i] ? " · " + this.players[e.i].name : ""), 1200); sfx.play("turbo"); this.shake = Math.max(this.shake, 0.2); }
     else if (e.t === "h") {
       const p = this.players[e.i];
       if (p && p.isLocal) { this.hud.hitShake(); if (this.settings.vibration !== false) vibrate(e.k ? 120 : 40); }
       if (e.k) this.shake = Math.max(this.shake, 0.25);
     } else if (e.t === "g") {
       this.burstConfetti(e.x || 0, e.z || 0, e.team);
+      this.startReplay();
       const C = assets.clips, pickA = (l) => (l && l.length ? l[Math.floor(Math.random() * l.length)] : null);
       for (const q of this.players) if (q.active && q.v.custom && q.state === "seated" && Math.random() < 0.75) {
         playCustomClip(q.v.custom, q.team === e.team ? pickA(C.celebrate) || C.thumbs : pickA(C.upset), this.time + Math.random() * 0.2);
@@ -448,6 +489,7 @@ export class Game {
   }
   stageLabel() {
     const n = [0, 1].map((t) => this.players.filter((p) => p.team === t && p.active).length);
+    if (this.tourLabel && this.stage === 0) return `${this.tourLabel} · ${n[0]} VS ${n[1]}`;
     if (this.rules === "puntos" && this.stage === 0) return `${n[0]} VS ${n[1]} · A ${this.target}`;
     if (this.stage === 0) return `${n[0]} VS ${n[1]}`;
     if (this.stage === 1) return `DESEMPATE ${n[0]} VS ${n[1]}`;
@@ -488,7 +530,7 @@ export class Game {
       s.x = this.sport === "volleyball" ? (this.serveTeam === 0 ? -12.8 : 12.8) : (this.serveTeam === 0 ? -2.2 : 2.2);
       s.z = 0; s.cx = s.x; s.cz = s.z;
       this.attachBallToServer();
-      const msg = `SAQUE ${s.team === 0 ? "AZUL" : "ROJO"} · ${s.name}${s.human ? " (toca SACAR)" : ""}`;
+      const msg = `SAQUE ${this.tn[s.team]} · ${s.name}${s.human ? " (toca SACAR)" : ""}`;
       this.emit("st", { text: msg });
     }
     this.prevBall.copy(this.ballPos);
@@ -538,8 +580,11 @@ export class Game {
     this.serveTeam = team;
     let scorer = null;
     const roundSport = this.sport === "dodgeball" || this.sport === "royale";
-    if (!roundSport && this.lastToucher && this.lastToucher.team === team && (!reason || reason.includes("PISO"))) { scorer = this.lastToucher; scorer.goals += pts; }
-    const who = team === 0 ? "AZUL" : "ROJO";
+    if (!roundSport && this.lastToucher && this.lastToucher.team === team && (!reason || reason.includes("PISO"))) {
+      scorer = this.lastToucher; scorer.goals += pts; scorer.st.goals += pts;
+      if (this.specialFrom === scorer && this.time - this.specialAt < 2.5) scorer.st.specialGoals++;
+    }
+    const who = this.tn[team];
     const label = reason ? `${reason} · PUNTO ${who}`
       : roundSport ? `¡RONDA PARA EL ${who}!`
       : this.sport === "basketball" ? `¡CANASTA +${pts} ${who}!`
@@ -558,7 +603,7 @@ export class Game {
     this.emit("g", { team, x: this.ballPos.x, z: this.ballPos.z });
     this.emit("st", { text: label });
     this.phase = "GOAL";
-    this.phaseTimer = 1.7;
+    this.phaseTimer = this.settings.replay === false || this.rec.length < 20 ? 1.7 : 5.4;
     this.goldenEnd = this.stage === 2 || this.reachedTarget;
   }
 
@@ -575,7 +620,8 @@ export class Game {
   result() {
     return {
       blue: this.blue, red: this.red, sport: this.sport,
-      winner: this.blue > this.red ? 0 : this.red > this.blue ? 1 : -1, rules: this.rules,
+      winner: this.blue > this.red ? 0 : this.red > this.blue ? 1 : -1, rules: this.rules, golden: this.stage === 2, teamNames: this.tn,
+      stats: this.players.filter((p) => !p.empty).map((p) => ({ idx: p.idx, name: p.name, team: p.team, human: p.human, uid: p.uid, ...p.st })),
       scorers: this.players.filter((p) => p.goals > 0).map((p) => ({ name: p.name, team: p.team, goals: p.goals })).sort((a, b) => b.goals - a.goals),
     };
   }
@@ -589,33 +635,33 @@ export class Game {
   triggerBoost(p) {
     if (p.state !== "seated" || p.boostT > 0 || p.boostCd > 0 || this.phase === "END") return;
     p.boostT = 5; p.boostCd = 10 * (this.rules === "caos" ? 0.5 : 1);
-    if (p.human) { this.emit("s", { n: "turbo" }); if (p.isLocal) this.hud.banner("¡IMPULSO! (5s)", 800); }
+    if (p.human) { this.emit("s", { n: "turbo" }); if (p.isLocal) this.hud.mini("¡IMPULSO! (5s)", 800); }
   }
   triggerSkill(p, name) {
     if (p.state !== "seated" || p.cd[name] > 0 || this.phase === "END") return;
     p.cd[name] = CD_MAX[name] * this.cdMul;
-    if (name === "turbo") { p.turboT = 3.2; this.emit("s", { n: "turbo" }); this.emit("b", { text: `⚡ TURBO · ${p.name}`, d: 800 }); }
-    else if (name === "magnet") { p.magnetT = 3.8; this.emit("s", { n: "magnet" }); this.emit("b", { text: `🧲 IMÁN · ${p.name}`, d: 800 }); }
+    if (name === "turbo") { p.turboT = 3.2; this.emit("s", { n: "turbo" }); this.emit("b", { text: `⚡ TURBO · ${p.name}`, d: 800, s: 1 }); }
+    else if (name === "magnet") { p.magnetT = 3.8; this.emit("s", { n: "magnet" }); this.emit("b", { text: `🧲 IMÁN · ${p.name}`, d: 800, s: 1 }); }
     else if (name === "chaos") {
       this.emit("s", { n: "chaos" });
-      this.emit("b", { text: `💥 CAOS CORPORATIVO · ${p.name}`, d: 950 });
+      this.emit("b", { text: `💥 CAOS CORPORATIVO · ${p.name}`, d: 950, s: 1 });
       this.emit("x", { x: p.x, z: p.z });
       this.narrate("chaos", { name: p.name }, 1);
       if (this.ballHolder && this.ballHolder.team !== p.team) this.ballHolder = null;
       for (const q of this.players) {
         if (q === p || !q.active || q.state !== "seated" || q.team === p.team) continue;
         const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
-        if (d < 6.2) this.applyHit(q, 100, d > 0.01 ? dx / d : 1, d > 0.01 ? dz / d : 0, 11.5);
+        if (d < 6.2) this.applyHit(q, 100, d > 0.01 ? dx / d : 1, d > 0.01 ? dz / d : 0, 11.5, p);
       }
     }
   }
 
   // ------------------------------------------------------------------ golpes y caídas
-  applyHit(p, dmg, dx, dz, force) {
+  applyHit(p, dmg, dx, dz, force, by = null) {
     if (p.state !== "seated" || p.hitCd > 0) return;
     p.stab = Math.max(0, p.stab - dmg);
     p.sinceHit = 0; p.hitCd = 0.35;
-    if (p.stab <= 0) { this.knockOff(p, dx, dz, force); this.emit("h", { i: p.idx, k: 1 }); }
+    if (p.stab <= 0) { this.knockOff(p, dx, dz, force); this.emit("h", { i: p.idx, k: 1 }); if (by && by.team !== p.team) by.st.knocks++; }
     else { this.emit("s", { n: "bump" }); this.emit("h", { i: p.idx, k: 0 }); }
   }
   knockOff(p, dx, dz, force) {
@@ -812,7 +858,7 @@ export class Game {
   skipRound() {
     if (!this.isSim || this.phase !== "PLAYING" || !this.allHumansOut()) return;
     const alive = [0, 1].map((t) => this.players.filter((q) => q.active && q.team === t && !q.out).length);
-    if (alive[0] === alive[1]) { this.emit("b", { text: "RONDA EMPATADA · ¡OTRA!", d: 1400 }); this.resetPositions(); return; }
+    if (alive[0] === alive[1]) { this.emit("b", { text: "RONDA EMPATADA · ¡OTRA!", d: 1400, s: 1 }); this.resetPositions(); return; }
     this.scorePoint(alive[0] > alive[1] ? 0 : 1, 1);
   }
   requestSkip() {
@@ -911,13 +957,13 @@ export class Game {
       this.emit("s", { n: this.sport === "hockey" ? "slap" : "kick" });
     }
     if (this.sport === "dodgeball") this.dLive = null;
-    this.passTo = q; this.passT = 1.4; this.passFrom = p;
+    this.passTo = q; this.passT = 1.4; this.passFrom = p; p.st.passes++;
     this.lastToucher = p;
-    if (p.human) this.emit("b", { text: `PASE A ${q.name}`, d: 600 });
+    if (p.human) this.emit("b", { text: `PASE A ${q.name}`, d: 600, s: 1 });
     return true;
   }
 
-  throwDodge(p) {
+  throwDodge(p, m = 1) {
     const foes = this.aliveFoes(p);
     const bp = this.ballPos;
     const hx = Math.sin(p.heading), hz = Math.cos(p.heading);
@@ -927,7 +973,7 @@ export class Game {
       const sc = p.human ? ((dx * hx + dz * hz) / d) * 3 - d * 0.05 : -d + Math.random() * 3;
       if (sc > bs) { bs = sc; t = f; }
     }
-    const sp = 20;
+    const sp = 20 * m;
     const dodgeP = this.diff === "facil" ? 0.2 : this.diff === "dificil" ? 0.55 : 0.35;
     for (const f of foes) f.dodgeRoll = !f.human && Math.random() < dodgeP;
     let tx, tz;
@@ -989,8 +1035,11 @@ export class Game {
     return best;
   }
 
-  performAction(p, extraReach = 0, forcePass = false) {
+  performAction(p, extraReach = 0, forcePass = false, pw = null) {
     if (p.state !== "seated" || this.phase === "END" || this.phase === "GOAL" || p.out) return;
+    if (pw === null) pw = p.human ? 0 : (Math.random() < 0.12 ? 1 : 0.25);
+    const m = 1 + 0.6 * pw, special = pw >= 0.95;
+    const markSpecial = () => { if (special) { p.st.specials++; this.specialFrom = p; this.specialAt = this.time; this.emit("sp", { i: p.idx }); if (p.human || Math.random() < 0.4) this.narrate("special", { name: p.name }, 1); } };
     if (this.phase === "SERVE") { if (p === this.server) this.executeServe(p); return; }
     if (p.magnetT > 0) p.magnetT = 0; // al patear/lanzar se suelta el imán
     const px = p.x, pz = p.z, dx = Math.sin(p.heading), dz = Math.cos(p.heading);
@@ -1006,9 +1055,9 @@ export class Game {
     if (this.sport === "football") {
       if (dist < 2.25 + extraReach && this.ballPos.y < 2.2) {
         p.kick = 0.28; this.emit("s", { n: "kick" });
-        const [sx, sz] = aimAtGoal(0.5);
-        this.ballVel.set(sx * 14.2 + p.vx * 0.4, 2.5, sz * 14.2 + p.vz * 0.4);
-        this.lastToucher = p;
+        const [sx, sz] = aimAtGoal(special ? 1 : 0.5);
+        this.ballVel.set(sx * 14.2 * m + p.vx * 0.4, 2.5 * (1 + 0.3 * pw), sz * 14.2 * m + p.vz * 0.4);
+        this.lastToucher = p; markSpecial();
       }
     } else if (this.sport === "volleyball") {
       if (this.vTeam === p.team && this.vLast === p) return;
@@ -1034,15 +1083,16 @@ export class Game {
         this.ballPos.y = Math.max(this.ballPos.y, 1.85);
         const hx = hoop.x - this.ballPos.x, hz = hoop.z - this.ballPos.z, d = Math.hypot(hx, hz);
         const ft = clamp(0.72 + d * 0.032, 0.75, 1.38), g = 16.5;
-        const spread = (d > 15 ? 0.6 : d > 9 ? 0.34 : 0.2) * (p.human ? 1 : 1.25 / this.botSkill());
+        const spread = special ? 0 : (d > 15 ? 0.6 : d > 9 ? 0.34 : 0.2) * (p.human ? 1 : 1.25 / this.botSkill()) * (1 - pw * 0.5);
+        markSpecial();
         this.ballVel.set((hx + (Math.random() - 0.5) * spread) / ft, (hoop.y + 0.32 - this.ballPos.y) / ft + 0.5 * g * ft, (hz + (Math.random() - 0.5) * spread) / ft);
         this.shotFrom = { team: p.team, three: Math.abs(hoop.x - px) > 10.5 };
       } else if (!this.ballHolder) {
         if (dist < 2.15 + extraReach && this.ballPos.y < 2.4) { this.ballHolder = p; this.emit("s", { n: "bounce" }); }
       } else if (this.ballHolder.team !== p.team && this.stealCd <= 0) {
         if (Math.hypot(this.ballHolder.x - px, this.ballHolder.z - pz) < 2.05 + extraReach) {
-          p.kick = 0.25; this.ballHolder = p; this.stealCd = 0.85; this.emit("s", { n: "slap" });
-          if (p.human) this.emit("b", { text: `¡ROBO DE ${p.name}!`, d: 700 });
+          p.kick = 0.25; this.ballHolder = p; this.stealCd = 0.85; this.emit("s", { n: "slap" }); p.st.steals++;
+          if (p.human) this.emit("b", { text: `¡ROBO DE ${p.name}!`, d: 700, s: 1 });
           this.narrate("steal", { name: p.name }, 0);
         }
       }
@@ -1051,30 +1101,31 @@ export class Game {
         p.kick = 0.32; this.emit("s", { n: "kick" });
         this.ballHolder = null; this.stealCd = 0.45; this.lastToucher = p;
         const gx = p.team === 0 ? 17.3 : -17.3;
-        const gz = clamp(dz * 1.4 + (Math.random() - 0.5) * 1.6, -1.35, 1.35);
+        const gz = special ? (Math.random() < 0.5 ? -1.25 : 1.25) : clamp(dz * 1.4 + (Math.random() - 0.5) * 1.6, -1.35, 1.35);
+        markSpecial();
         this.ballPos.y = Math.max(this.ballPos.y, 1.3);
         const ddx = gx - this.ballPos.x, ddz = gz - this.ballPos.z, d = Math.hypot(ddx, ddz);
-        const ft = clamp(d / 19, 0.25, 0.95), ty = 0.5 + Math.random() * 0.9;
+        const ft = clamp(d / (19 * m), 0.2, 0.95), ty = special ? 1.35 : 0.5 + Math.random() * 0.9;
         this.ballVel.set(ddx / ft, (ty - this.ballPos.y) / ft + 0.5 * 14 * ft, ddz / ft);
       } else if (!this.ballHolder) {
         if (dist < 2.15 + extraReach && this.ballPos.y < 2.4) { this.ballHolder = p; this.emit("s", { n: "bounce" }); }
       } else if (this.ballHolder.team !== p.team && this.stealCd <= 0) {
         if (Math.hypot(this.ballHolder.x - px, this.ballHolder.z - pz) < 2.05 + extraReach) {
-          p.kick = 0.25; this.ballHolder = p; this.stealCd = 0.85; this.emit("s", { n: "slap" });
+          p.kick = 0.25; this.ballHolder = p; this.stealCd = 0.85; this.emit("s", { n: "slap" }); p.st.steals++;
           this.narrate("steal", { name: p.name }, 0);
         }
       }
     } else if (this.sport === "dodgeball") {
-      if (this.ballHolder === p) this.throwDodge(p);
+      if (this.ballHolder === p) { this.throwDodge(p, m); markSpecial(); }
       else if (!this.ballHolder && !this.dLive && dist < 2.2 + extraReach && this.ballPos.y < 2.4 && (p.team === 0 ? this.ballPos.x <= 0.9 : this.ballPos.x >= -0.9)) { this.ballHolder = p; p.holdT = 0; this.emit("s", { n: "bounce" }); }
     } else if (this.sport === "royale") {
       if (p.dashCd <= 0) { p.dashT = 0.35; p.dashCd = 1.3 * this.cdMul; p.vx += dx * 6; p.vz += dz * 6; p.kick = 0.3; this.emit("s", { n: "turbo" }); }
     } else if (this.sport === "hockey") {
       if (dist < 2.4 + extraReach) {
         p.kick = 0.26; this.emit("s", { n: "slap" });
-        const [sx, sz] = aimAtGoal(0.45);
-        this.ballVel.set(sx * 18 + p.vx * 0.35, 0.2, sz * 18 + p.vz * 0.35);
-        this.lastToucher = p;
+        const [sx, sz] = aimAtGoal(special ? 1 : 0.45);
+        this.ballVel.set(sx * 18 * m + p.vx * 0.35, 0.2, sz * 18 * m + p.vz * 0.35);
+        this.lastToucher = p; markSpecial();
       }
     }
   }
@@ -1116,7 +1167,7 @@ export class Game {
     if (this.phase === "GOAL" || this.phase === "END") { /* quietos */ }
     else if (p.isLocal) {
       ({ ax, az } = this.localAxes());
-      while (this.pending.act > 0) { this.pending.act--; this.performAction(p); }
+      while (this.pending.act > 0) { this.pending.act--; this.performAction(p, 0, false, this.actPow || 0); }
       if (this.pending.boost > 0) { this.pending.boost = 0; this.triggerBoost(p); }
       if (this.pending.pass > 0) { this.pending.pass = 0; this.performPass(p); }
       for (const s of ["turbo", "magnet", "chaos"]) if (this.pending[s] > 0) { this.pending[s] = 0; this.triggerSkill(p, s); }
@@ -1163,9 +1214,9 @@ export class Game {
           if (rel > 2.2) {
             const friendly = a.team === b.team;
             const f = friendly ? 0.35 : 1;
-            if (powA > powB * 1.12 && apA > 2.0) this.applyHit(b, Math.round(clamp(powA * 3.8, 12, 65) * f), nx, nz, Math.max(8.2, apA * 1.15));
-            else if (powB > powA * 1.12 && apB > 2.0) this.applyHit(a, Math.round(clamp(powB * 3.8, 12, 65) * f), -nx, -nz, Math.max(8.2, apB * 1.15));
-            else if (apA > 3.2 && apB > 3.2) { this.applyHit(b, Math.round(powA * 2.4 * f), nx, nz, 8); this.applyHit(a, Math.round(powB * 2.4 * f), -nx, -nz, 8); }
+            if (powA > powB * 1.12 && apA > 2.0) this.applyHit(b, Math.round(clamp(powA * 3.8, 12, 65) * f), nx, nz, Math.max(8.2, apA * 1.15), a);
+            else if (powB > powA * 1.12 && apB > 2.0) this.applyHit(a, Math.round(clamp(powB * 3.8, 12, 65) * f), -nx, -nz, Math.max(8.2, apB * 1.15), b);
+            else if (apA > 3.2 && apB > 3.2) { this.applyHit(b, Math.round(powA * 2.4 * f), nx, nz, 8, a); this.applyHit(a, Math.round(powB * 2.4 * f), -nx, -nz, 8, b); }
           }
         }
       }
@@ -1234,7 +1285,7 @@ export class Game {
           if (d < 1.4) {
             const th = this.dLive.p; this.dLive = null;
             if (th) th.goals++;
-            this.applyHit(p, 100, d > 0.01 ? -dx / d : 1, d > 0.01 ? -dz / d : 0, 9);
+            this.applyHit(p, 100, d > 0.01 ? -dx / d : 1, d > 0.01 ? -dz / d : 0, 9, th);
             bv.x *= -0.25; bv.z *= -0.25; bv.y = 3.2;
             break;
           }
@@ -1361,7 +1412,7 @@ export class Game {
         c.vx = sb * (1.2 + Math.random() * 1.4); c.vz = -9.6; c.yaw = Math.atan2(c.vx, c.vz); c.ang = sb * 0.55;
         c.hit.clear();
         this.emit("s", { n: "cartRoll" });
-        this.emit("b", { text: "🛒 ¡CARRITO DESBOCADO!", d: 1100 });
+        this.emit("b", { text: "🛒 ¡CARRITO DESBOCADO!", d: 1100, s: 1 });
         this.narrate("cart", {}, 1);
       }
       return;
@@ -1443,7 +1494,7 @@ export class Game {
     const old = p.name;
     p.name = "Bot " + old.split(" ")[0];
     p.v.tag.material.map = makeNameTag(p.name, p.team, false, true);
-    this.emit("b", { text: `${old} se desconectó · lo reemplaza un bot`, d: 1800 });
+    this.emit("b", { text: `${old} se desconectó · lo reemplaza un bot`, d: 1800, s: 1 });
     // si ya no estaba activo en la etapa, recalcular plantilla en el próximo saque
   }
 
@@ -1661,6 +1712,72 @@ export class Game {
     } else this.landMark.visible = false;
   }
 
+  drawFire(dt) {
+    if (this.fireT <= 0) { this.fire.visible = false; return; }
+    this.fireT -= dt;
+    this.fire.visible = true;
+    const pos = this.fire.geometry.attributes.position;
+    for (let k = 0; k < 2; k++) {
+      const i = this.fireIdx++ % pos.count;
+      pos.setXYZ(i, this.ballPos.x + (Math.random() - 0.5) * 0.3, this.ballPos.y + (Math.random() - 0.5) * 0.3, this.ballPos.z + (Math.random() - 0.5) * 0.3);
+    }
+    for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + dt * 0.8);
+    pos.needsUpdate = true;
+    this.fire.material.opacity = Math.min(0.9, this.fireT);
+  }
+
+  // ---- repetición: se graba la jugada y se reproduce en cámara lenta después de cada gol
+  recordFrame(dt) {
+    if (this.phase !== "PLAYING" || this.replay) return;
+    this.recT += dt;
+    if (this.recT < 1 / 30) return;
+    this.recT = 0;
+    this.rec.push({
+      p: this.players.map((q) => [q.active ? 1 : 0, q.x, q.z, q.heading, q.state, q.py, q.cx, q.cy, q.cz, q.kick, q.vx, q.vz]),
+      b: [this.ballPos.x, this.ballPos.y, this.ballPos.z], h: this.ballHolder ? this.ballHolder.idx : -1,
+    });
+    if (this.rec.length > 90) this.rec.shift();
+  }
+  startReplay() {
+    if (this.settings.replay === false || this.rec.length < 20) return;
+    this.replay = { frames: this.rec.slice(-70), t: -0.8 };
+    this.rec = [];
+  }
+  applyReplay(dt) {
+    const R = this.replay;
+    if (!R) return false;
+    if (this.phase !== "GOAL" && this.phase !== "END") { this.endReplay(); return false; }
+    R.t += dt;
+    if (R.t < 0) return false;
+    const f = R.t * 30 * 0.55;
+    if (f >= R.frames.length - 1) { this.endReplay(); return false; }
+    const a = R.frames[Math.floor(f)], b = R.frames[Math.floor(f) + 1], k = f - Math.floor(f);
+    if (!R.saved) R.saved = { p: this.players.map((q) => ({ x: q.x, z: q.z, heading: q.heading, state: q.state, py: q.py, cx: q.cx, cy: q.cy, cz: q.cz, kick: q.kick, vx: q.vx, vz: q.vz, active: q.active })), b: this.ballPos.clone(), h: this.ballHolder };
+    this.players.forEach((q, i) => {
+      const A = a.p[i], B = b.p[i];
+      q.active = !!A[0];
+      q.x = lerp(A[1], B[1], k); q.z = lerp(A[2], B[2], k); q.heading = angLerp(A[3], B[3], k); q.state = A[4];
+      q.py = lerp(A[5], B[5], k); q.cx = lerp(A[6], B[6], k); q.cy = lerp(A[7], B[7], k); q.cz = lerp(A[8], B[8], k); q.kick = A[9]; q.vx = A[10]; q.vz = A[11];
+    });
+    this.ballPos.set(lerp(a.b[0], b.b[0], k), lerp(a.b[1], b.b[1], k), lerp(a.b[2], b.b[2], k));
+    this.ballHolder = a.h >= 0 ? this.players[a.h] : null;
+    this.hud.replay(true);
+    return true;
+  }
+  restoreReplay() {
+    const S = this.replay && this.replay.saved;
+    if (!S) return;
+    this.players.forEach((q, i) => Object.assign(q, S.p[i]));
+    this.ballPos.copy(S.b); this.ballHolder = S.h;
+    this.replay.saved = null;
+  }
+  endReplay() { this.restoreReplay(); this.replay = null; this.hud.replay(false); }
+  skipReplay() {
+    if (!this.replay) return;
+    this.endReplay();
+    if (this.isSim && this.phase === "GOAL") this.phaseTimer = Math.min(this.phaseTimer, 0.4);
+  }
+
   drawCart(dt) {
     const o = this.cartObj;
     let c = null;
@@ -1668,6 +1785,7 @@ export class Game {
     else c = this.sCart;
     if (!c) { o.root.visible = false; return; }
     o.root.visible = true;
+    this.cartWarn.position.y = 2.4 + Math.sin(this.time * 8) * 0.12;
     if (!this.cartDisp || !o.wasVisible) this.cartDisp = { ...c };
     const d = this.cartDisp, k = this.isSim ? 1 : Math.min(1, dt * 14);
     d.x += (c.x - d.x) * k; d.z += (c.z - d.z) * k; d.yaw = angLerp(d.yaw, c.yaw, k);
@@ -1760,14 +1878,14 @@ export class Game {
     this.confetti.material.opacity = clamp(this.confettiT, 0, 1);
   }
 
-  updateCamera(dt) {
+  updateCamera(dt, inReplay = false) {
     // ancho de cancha visible según el ajuste de cámara; la distancia se calcula para la pantalla del teléfono
-    const W = { cerca: 21, media: 27, lejos: 36 }[this.settings.camera || "media"] || 27;
+    const W = inReplay ? 17 : { cerca: 21, media: 27, lejos: 36 }[this.settings.camera || "media"] || 27;
     const hh = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), hw = hh * this.camera.aspect;
     const dist = clamp(Math.max(W / (2 * hw), (W * 0.52) / (2 * hh)), 12, 48);
-    const L = this.local && this.local.active ? this.local : null;
-    let fx = L ? L.x * 0.62 + this.ballPos.x * 0.38 : this.ballPos.x * 0.7;
-    let fz = L ? L.z * 0.45 + this.ballPos.z * 0.3 : this.ballPos.z * 0.3;
+    const L = this.local && this.local.active && !inReplay ? this.local : null;
+    let fx = L ? L.x * 0.62 + this.ballPos.x * 0.38 : this.ballPos.x * (inReplay ? 0.95 : 0.7);
+    let fz = L ? L.z * 0.45 + this.ballPos.z * 0.3 : this.ballPos.z * (inReplay ? 0.6 : 0.3);
     const mx = Math.max(0, 19 - W / 2);
     fx = clamp(fx, -mx, mx); fz = clamp(fz, -4.5, 4.5);
     if (!this.camT) this.camT = { x: fx, z: fz, d: dist };
@@ -1789,6 +1907,7 @@ export class Game {
 
   // ------------------------------------------------------------------ HUD
   updateHud() {
+    if (this.charge && !this.canCharge()) this.charge = null;
     const L = this.local;
     const sec = Math.max(0, this.seconds);
     this.hud.update({
@@ -1805,6 +1924,8 @@ export class Game {
       net: this.session ? this.session.mode : null,
       lag: this.mode === "client" ? performance.now() - this.lastSnapRecv : 0,
       skip: this.phase === "PLAYING" && this.allHumansOut(),
+      charge: this.charge ? clamp((this.time - this.charge.t0 - 0.1) / 0.85, 0, 1) : 0,
+      teams: this.tn,
     });
   }
 
@@ -1829,8 +1950,11 @@ export class Game {
       }
     } else this.clientUpdate(dt);
 
-    this.players.forEach((p) => this.drawPlayer(p, dt));
+    this.recordFrame(dt);
+    const inReplay = this.applyReplay(dt);
+    this.players.forEach((p) => this.drawPlayer(p, inReplay ? dt * 0.55 : dt));
     this.drawBall(dt);
+    this.drawFire(dt);
     this.drawCart(dt);
     this.drawLeaves(dt);
     this.drawConfetti(dt);
@@ -1841,9 +1965,10 @@ export class Game {
       this.shockMesh.material.opacity = (1 - pr) * 0.85;
     } else this.shockMesh.material.opacity = 0;
     this.arena.update(now, dt);
-    this.updateCamera(dt);
+    this.updateCamera(dt, inReplay);
     this.updateHud();
     this.renderer.render(this.scene, this.camera);
+    if (inReplay) this.restoreReplay();
   }
 
   // solo para pruebas: simula sin dibujar

@@ -7,6 +7,9 @@ export const ARENAS = {
   oficina: { name: "Oficina Central", desc: "Cubículos, papeles y caos corporativo", emoji: "🏢" },
   azotea: { name: "Azotea al Atardecer", desc: "Sobre la ciudad, con luces y aire acondicionado", emoji: "🌇" },
   servidores: { name: "Sala de Servidores", desc: "Noche de neón entre racks parpadeantes", emoji: "🖥️" },
+  cafeteria: { name: "Cafetería", desc: "Entre la cafetera, las máquinas y las mesas", emoji: "☕" },
+  estacionamiento: { name: "Estacionamiento", desc: "De noche entre los carros de la oficina", emoji: "🚗" },
+  merida: { name: "Mérida", desc: "Al aire libre, con montañas y el teleférico", emoji: "🚡" },
 };
 
 // Une todas las piezas estáticas que comparten material en una sola malla (menos trabajo para el teléfono)
@@ -301,18 +304,165 @@ function buildServidores(group, dyn) {
   scr.userData.dynamic = true;
 }
 
+function buildCafeteria(group, dyn) {
+  // piso de cuadros blanco y negro
+  const tileA = mat(0xe9e4da, 0.6), tileB = mat(0x2b2b2e, 0.6);
+  for (let x = -27; x < 27; x += 3) for (let z = -20; z < 20; z += 3) {
+    if (Math.abs(x + 1.5) < 18.5 && Math.abs(z + 1.5) < 11.5) continue;
+    box(group, 3, 0.05, 3, ((x + z) / 3) % 2 === 0 ? tileA : tileB, x + 1.5, -0.39, z + 1.5, false);
+  }
+  const wall = mat(0xb5603d, 0.85);
+  box(group, 60, 8, 0.6, wall, 0, 3.4, -20, false);
+  box(group, 0.6, 8, 42, mat(0xd9c3a5, 0.9), -27, 3.4, 0, false);
+  box(group, 0.6, 8, 42, mat(0xd9c3a5, 0.9), 27, 3.4, 0, false);
+  // mostrador con cafeteras
+  const counter = mat(0x6b4226, 0.6), top = mat(0xdedede, 0.3, 0.2), steelM = mat(0xb8c4ce, 0.25, 0.85);
+  rbox(group, 22, 1.6, 1.6, 0.06, counter, 0, 0.4, -17.6);
+  box(group, 22.4, 0.1, 1.8, top, 0, 1.25, -17.6);
+  for (const x of [-8, -4, 4]) { rbox(group, 1.4, 1.5, 1.0, 0.08, steelM, x, 2.0, -17.9); cyl(group, 0.12, 0.12, 0.25, 10, M.black, x, 1.4, -17.4); }
+  for (let i = 0; i < 6; i++) cyl(group, 0.18, 0.15, 0.3, 10, mat([0xffffff, 0xe63946, 0x1d4ed8][i % 3], 0.5), -1 + i * 0.6, 1.45, -17.3);
+  // pizarra del menú
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  const x = c.getContext("2d"); x.fillStyle = "#1f2a24"; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = "#fff"; x.font = "bold 20px Arial"; x.fillText("MENÚ DEL DÍA", 50, 28);
+  x.font = "16px Arial"; ["Café con leche .... 2$", "Cachito .......... 1$", "Pastelito ........ 1$", "Malta ............ 1$"].forEach((t, i) => x.fillText(t, 20, 56 + i * 18));
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  box(group, 6, 3, 0.1, new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8 }), 0, 4.2, -19.6, false);
+  // máquinas expendedoras
+  const glow = new THREE.MeshStandardMaterial({ color: 0x88e1ff, emissive: 0x2a9fd6, emissiveIntensity: 0.8 });
+  for (const [vx, col] of [[13, 0xd62828], [15.4, 0x1d4ed8], [-13, 0x2a9d8f]]) {
+    rbox(group, 2, 3.4, 1.4, 0.08, mat(col, 0.5, 0.2), vx, 1.3, -18);
+    box(group, 1.4, 2.2, 0.05, glow, vx - 0.15, 1.6, -17.28, false);
+  }
+  // mesas redondas y banquitos a los lados
+  const wood = mat(0x8c5a32, 0.6), red = mat(0xc0392b, 0.6);
+  const table = (tx2, tz2) => {
+    cyl(group, 0.9, 0.9, 0.08, 18, wood, tx2, 1.0, tz2); cyl(group, 0.08, 0.12, 1.2, 8, steelM, tx2, 0.4, tz2);
+    for (let k = 0; k < 3; k++) { const a = k * 2.1; cyl(group, 0.3, 0.3, 0.12, 12, red, tx2 + Math.cos(a) * 1.4, 0.55, tz2 + Math.sin(a) * 1.4); cyl(group, 0.05, 0.05, 0.6, 6, steelM, tx2 + Math.cos(a) * 1.4, 0.2, tz2 + Math.sin(a) * 1.4); }
+  };
+  for (const z of [-9, -3, 3, 9]) { table(-22.5, z); table(22.5, z); }
+  for (const xx of [-14, -4, 6, 16]) table(xx, 15.5);
+  for (const [px, pz] of [[-25, -17], [25, -17], [-25, 16], [25, 16]]) { cyl(group, 0.5, 0.4, 0.8, 12, mat(0x9c5234, 0.8), px, 0, pz); mesh(new THREE.DodecahedronGeometry(0.9, 1), mat(0x2e7d47, 0.75), group, px, 1.1, pz); }
+}
+
+function buildEstacionamiento(group, dyn) {
+  box(group, 70, 0.05, 50, mat(0x2a2d31, 0.95), 0, -0.39, 0, false);
+  const line = mat(0xf2f2f2, 0.7), yellow = mat(0xf4c430, 0.7);
+  for (let x = -24; x <= 24; x += 4) { box(group, 0.12, 0.02, 5, line, x, -0.35, -16.5, false); box(group, 0.12, 0.02, 5, line, x, -0.35, 16.5, false); }
+  for (let z = -10; z <= 10; z += 4) { box(group, 5, 0.02, 0.12, line, -23.5, -0.35, z, false); box(group, 5, 0.02, 0.12, line, 23.5, -0.35, z, false); }
+  box(group, 46, 0.02, 0.25, yellow, 0, -0.35, -13.2, false);
+  const colors = [0xd62828, 0x1d4ed8, 0xf1f1f1, 0x222222, 0x2a9d8f, 0xf4a261, 0x6c757d];
+  let ci = 0;
+  const car = (cx, cz, ry) => {
+    const g = new THREE.Group(); g.position.set(cx, -0.4, cz); g.rotation.y = ry; group.add(g);
+    const body = mat(colors[ci++ % colors.length], 0.35, 0.5), glass = mat(0x1c2733, 0.1, 0.6);
+    rbox(g, 1.9, 0.75, 3.9, 0.2, body, 0, 0.75, 0);
+    rbox(g, 1.6, 0.6, 2.0, 0.18, glass, 0, 1.35, -0.2);
+    for (const [wx, wz] of [[-0.85, -1.25], [0.85, -1.25], [-0.85, 1.25], [0.85, 1.25]]) { const w = cyl(g, 0.38, 0.38, 0.3, 14, M.black, wx, 0.38, wz); w.rotation.z = Math.PI / 2; }
+    box(g, 1.5, 0.15, 0.05, new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), 0, 0.85, 1.96, false);
+  };
+  for (let x = -22; x <= 22; x += 4) { if (Math.random() < 0.8) car(x, -17, 0); if (Math.random() < 0.6) car(x, 17.5, Math.PI); }
+  for (let z = -8; z <= 8; z += 4) { if (Math.random() < 0.7) car(-24, z, Math.PI / 2); if (Math.random() < 0.7) car(24, z, -Math.PI / 2); }
+  // postes de luz (fuera de la cancha) y columnas
+  const pole = mat(0x3d454e, 0.5, 0.6), lamp = new THREE.MeshBasicMaterial({ color: 0xffc46b });
+  for (const [lx, lz] of [[-20, -13], [20, -13], [-20, 13.5], [20, 13.5], [0, -14]]) {
+    cyl(group, 0.12, 0.16, 7, 8, pole, lx, 3.1, lz);
+    box(group, 1.2, 0.18, 0.5, pole, lx, 6.6, lz);
+    box(group, 1.0, 0.06, 0.4, lamp, lx, 6.5, lz, false);
+  }
+  const conc = mat(0x8d8d8d, 0.9);
+  for (const x of [-26, -13, 13, 26]) box(group, 1.2, 9, 1.2, conc, x, 4, -21, false);
+  box(group, 64, 9, 0.6, mat(0x5a5f66, 0.95), 0, 4, -22, false);
+  for (let i = 0; i < 12; i++) { const cone = mesh(new THREE.ConeGeometry(0.25, 0.7, 10), mat(0xff6b1a, 0.6), group, -19 + i * 3.4, -0.05, 12.8); cone.castShadow = true; }
+}
+
+function buildMerida(group, dyn, scene) {
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 16), new THREE.MeshBasicMaterial({ map: makeSkyTexture([[0, "#2f6fb5"], [0.45, "#7fb6e8"], [0.62, "#cfe6f5"], [1, "#3d6b2e"]]), side: THREE.BackSide, fog: false, depthWrite: false }));
+  scene.add(sky);
+  group.userData.extra = [sky];
+  // grama alrededor
+  box(group, 90, 0.05, 70, mat(0x4f8f3a, 0.95), 0, -0.39, 0, false);
+  // montañas con nieve (Sierra Nevada)
+  const rock = mat(0x5d6b5a, 0.95), snow = mat(0xf4f8fb, 0.6), green = mat(0x3f7a35, 0.95);
+  const r = rng(21);
+  for (let i = 0; i < 14; i++) {
+    const a = -Math.PI * 0.92 + (i / 13) * Math.PI * 0.84;
+    const dist = 80 + r(i) * 25, h = 26 + r(i + 40) * 26, w = 18 + r(i + 80) * 14;
+    const x = Math.cos(a) * dist, z = Math.sin(a) * dist * 0.9;
+    mesh(new THREE.ConeGeometry(w, h, 7), r(i + 9) > 0.4 ? rock : green, group, x, h / 2 - 2, z, false);
+    if (h > 34) mesh(new THREE.ConeGeometry(w * 0.32, h * 0.3, 7), snow, group, x, h - 2 - h * 0.15 + 0.5, z, false);
+  }
+  for (let i = 0; i < 10; i++) mesh(new THREE.SphereGeometry(10 + r(i + 200) * 8, 12, 8), green, group, -50 + i * 11, -6, -46 - r(i + 300) * 8, false);
+  // teleférico: torres, cables y cabinas rojas
+  const steel = mat(0x9aa4ad, 0.4, 0.7), cab = mat(0xd62828, 0.45), win = mat(0x1c2733, 0.2, 0.5);
+  const towers = [[-40, 6, -38], [-12, 14, -52], [16, 24, -66], [44, 34, -80]];
+  for (const [tx, h, tz] of towers) {
+    box(group, 0.8, h, 0.8, steel, tx, h / 2 - 0.4, tz, false);
+    box(group, 4, 0.5, 0.6, steel, tx, h - 0.2, tz, false);
+  }
+  const cableM = mat(0x222222, 0.6);
+  for (let i = 0; i < towers.length - 1; i++) {
+    const [ax, ah, az] = towers[i], [bx, bh, bz] = towers[i + 1];
+    for (const off of [-1.6, 1.6]) {
+      const A = new THREE.Vector3(ax + off, ah, az), B = new THREE.Vector3(bx + off, bh, bz);
+      const len = A.distanceTo(B);
+      const c2 = mesh(new THREE.CylinderGeometry(0.05, 0.05, len, 4), cableM, group, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2, false);
+      c2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+    }
+  }
+  const cabins = [];
+  for (let i = 0; i < 4; i++) {
+    const g = new THREE.Group(); g.userData.dynamic = true; group.add(g);
+    rbox(g, 2.2, 2.0, 2.2, 0.25, cab, 0, -1.6, 0, false);
+    box(g, 2.25, 0.7, 1.6, win, 0, -1.3, 0, false);
+    box(g, 0.1, 1.2, 0.1, steel, 0, -0.3, 0, false);
+    cabins.push({ g, t: i / 4 });
+  }
+  const pathPt = (t) => {
+    const n = towers.length - 1, f = t * n, i = Math.min(n - 1, Math.floor(f)), k = f - i;
+    const [ax, ah, az] = towers[i], [bx, bh, bz] = towers[i + 1];
+    return [ax + (bx - ax) * k + 1.6, ah + (bh - ah) * k - Math.sin(k * Math.PI) * 1.5, az + (bz - az) * k];
+  };
+  dyn.push((t, dt) => { for (const c of cabins) { c.t = (c.t + dt * 0.02) % 1; const [x, y, z] = pathPt(c.t); c.g.position.set(x, y, z); } });
+  // casitas coloniales a los lados
+  const wallsC = [0xf2e8cf, 0xe9c46a, 0x8ecae6, 0xf4a261, 0xffffff], roof = mat(0xb5532c, 0.8);
+  let k = 0;
+  const house = (hx, hz, ry) => {
+    const g = new THREE.Group(); g.position.set(hx, -0.4, hz); g.rotation.y = ry; group.add(g);
+    box(g, 5, 3, 4, mat(wallsC[k++ % wallsC.length], 0.9), 0, 1.5, 0);
+    const rf = mesh(new THREE.CylinderGeometry(0.01, 3.3, 1.6, 4, 1), roof, g, 0, 3.8, 0); rf.rotation.y = Math.PI / 4; rf.scale.set(1.1, 1, 0.85);
+    box(g, 1, 1.8, 0.1, mat(0x5b3a22, 0.7), 0, 0.9, 2.02);
+    for (const s2 of [-1.6, 1.6]) box(g, 0.9, 0.9, 0.1, win, s2, 1.9, 2.02);
+  };
+  for (const z of [-14, -6, 2, 10]) { house(-25, z, Math.PI / 2); house(25, z, -Math.PI / 2); }
+  for (const x of [-14, -4, 6, 16]) house(x, -19, 0);
+  // árboles
+  const trunk = mat(0x6b4226, 0.8), leaf = mat(0x2e7d32, 0.8);
+  for (let i = 0; i < 16; i++) {
+    const tx = (r(i + 500) - 0.5) * 56, tz = 15 + r(i + 600) * 8;
+    cyl(group, 0.2, 0.28, 2.4, 6, trunk, tx, 0.8, tz);
+    mesh(new THREE.DodecahedronGeometry(1.3, 0), leaf, group, tx, 2.6, tz);
+  }
+}
+
 export function buildArena(scene, id, quality) {
   const group = new THREE.Group();
   const dyn = [];
   const cfgs = {
     oficina: { bg: 0x1b2631, fog: [0x1b2631, 60, 130], hemi: [0xf2f7ff, 0x3b4854, 1.45], key: [0xfff2dc, 2.3, [-14, 28, 16]], rim: [0x9bd2ff, 0.9, [16, 18, -16]], exposure: 1.12, groundColor: 0x28323c, borderColor: 0x1f2d38 },
     azotea: { bg: 0x3b2a3e, fog: [0x6a3d5c, 70, 150], hemi: [0xffc6a8, 0x3a2b48, 1.25], key: [0xffb36b, 2.6, [-26, 18, -10]], rim: [0x8a7dff, 1.0, [18, 14, 16]], exposure: 1.1, groundColor: 0x4a4440, borderColor: 0x3d3530, neon: [0xffc477, 0xffc477] },
+    cafeteria: { bg: 0x3a2a22, fog: [0x3a2a22, 60, 130], hemi: [0xfff1dc, 0x5a3b2a, 1.5], key: [0xffe0b8, 2.2, [-12, 26, 14]], rim: [0xffb36b, 0.8, [16, 16, -16]], exposure: 1.1, groundColor: 0x3a2a22, borderColor: 0x6b4226 },
+    estacionamiento: { bg: 0x0b0f17, fog: [0x0b0f17, 50, 115], hemi: [0x8aa0c8, 0x1a1a20, 1.05], key: [0xffc98a, 2.0, [-14, 24, 12]], rim: [0x6fa8ff, 1.0, [16, 14, -16]], exposure: 1.15, groundColor: 0x1d2024, borderColor: 0x2b3038, neon: [0xffc46b, 0xffc46b] },
+    merida: { bg: 0x7fb6e8, fog: [0xa9cde8, 90, 170], hemi: [0xdfefff, 0x4f7f3a, 1.4], key: [0xfff4d6, 2.6, [-18, 30, 10]], rim: [0xbfe0ff, 0.8, [16, 16, -16]], exposure: 1.05, groundColor: 0x4f8f3a, borderColor: 0x2f4f2a },
     servidores: { bg: 0x05070d, fog: [0x05070d, 40, 100], hemi: [0x7c9cff, 0x141a28, 1.25], key: [0xbfd6ff, 1.7, [-10, 26, 14]], rim: [0xd946ef, 1.3, [16, 12, -14]], exposure: 1.2, groundColor: 0x0b0f17, borderColor: 0x10151f, neon: [0x00e5ff, 0xff2bd6] },
   };
   const a = cfgs[id] || cfgs.oficina;
   courtShell(group, a);
   if (id === "azotea") buildAzotea(group, dyn, scene);
   else if (id === "servidores") buildServidores(group, dyn);
+  else if (id === "cafeteria") buildCafeteria(group, dyn);
+  else if (id === "estacionamiento") buildEstacionamiento(group, dyn);
+  else if (id === "merida") buildMerida(group, dyn, scene);
   else buildOficina(group, dyn);
   mergeStatic(group);
   scene.add(group);

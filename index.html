@@ -24,6 +24,7 @@
       <div class="brand-txt"><span class="b1">OFICINA</span><span class="b2">FC</span></div>
     </div>
     <button class="profile" id="btnProfile"><span class="pav">🧑‍💼</span><span class="pinfo"><small>JUGADOR</small><b id="profName">Pon tu nombre</b></span><span class="pedit">✏️</span></button>
+    <button class="coins" data-go="shop"><span>💵</span><b class="coinsVal">0</b></button>
     <div class="top-icons"><button class="icon-btn" data-go="howto" aria-label="Cómo jugar">❓</button><button class="icon-btn" data-go="settings" aria-label="Ajustes">⚙️</button></div>
   </header>
   <main class="tiles">
@@ -38,25 +39,70 @@
       <button class="tile join" data-go="join"><span class="tile-art sm">🔑</span><span class="tile-txt"><b>UNIRSE</b><small>Entra con el código de un amigo</small></span></button>
     </div>
   </main>
-  <footer class="home-foot"><span class="strip">⚽ 🏀 🏒 🏐 🤾 🎯 💥 · 7 deportes · voz y chat en línea</span><span class="ver" id="version"></span></footer>
+  <nav class="home-nav">
+    <button data-go="shop"><span>🛒</span>TIENDA</button>
+    <button data-go="profile"><span>🏆</span>PERFIL Y LOGROS</button>
+    <button data-go="friends"><span>👥</span>AMIGOS<i class="nav-badge" id="friendsOnline"></i></button>
+    <span class="ver" id="version"></span>
+  </nav>
 </section>
 
 <!-- ===================== CONFIGURAR PARTIDO ===================== -->
 <section class="screen" id="scr-setup">
   <header class="bar"><button class="back" data-back>‹</button><h2 id="setupTitle">PARTIDO SOLO</h2></header>
   <div class="scroll">
+    <div class="team-names" id="teamNamesBox">
+      <label class="tname blue"><span>EQUIPO 1</span><input id="inTeam0" maxlength="12" placeholder="AZUL" autocomplete="off"></label>
+      <span class="tvs">VS</span>
+      <label class="tname red"><span>EQUIPO 2</span><input id="inTeam1" maxlength="12" placeholder="ROJO" autocomplete="off"></label>
+    </div>
     <h3>DEPORTE</h3>
     <div class="cards" id="sportCards"></div>
     <h3>ESCENARIO</h3>
     <div class="cards arenas" id="arenaCards"></div>
     <div class="opts">
       <div><h3>DURACIÓN</h3><div class="chips" id="minChips"><span data-v="2">2 MIN</span><span data-v="3" class="sel">3 MIN</span><span data-v="5">5 MIN</span></div></div>
+      <div><h3>FORMATO</h3><div class="chips" id="formatChips"><span data-v="partido">PARTIDO</span><span data-v="torneo">TORNEO (3)</span></div></div>
       <div><h3>MODO</h3><div class="chips" id="rulesChips"><span data-v="clasico">CLÁSICO</span><span data-v="puntos">A PUNTOS</span><span data-v="caos">CAOS</span></div></div>
       <div id="diffBox"><h3>BOTS</h3><div class="chips" id="diffChips"><span data-v="facil">FÁCIL</span><span data-v="normal" class="sel">NORMAL</span><span data-v="dificil">DIFÍCIL</span></div></div>
     </div>
     <p class="note" id="rulesNote">Clásico: por tiempo; si hay empate, desempate de 1 minuto y luego muerte súbita.</p>
   </div>
   <footer class="foot"><button class="cta" id="setupGo">¡A JUGAR!</button></footer>
+</section>
+
+<!-- ===================== TIENDA ===================== -->
+<section class="screen" id="scr-shop">
+  <header class="bar"><button class="back" data-back>‹</button><h2>TIENDA</h2>
+    <div class="shop-tabs"><button class="sel" data-shop="char">🧑‍💼 PERSONAJES</button><button data-shop="chair">🪑 SILLAS</button></div>
+    <div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
+  <div class="shop">
+    <div class="shop-grid" id="shopGrid"></div>
+    <div class="shop-side">
+      <canvas id="shopCanvas"></canvas>
+      <div class="shop-info"><b id="shopName">—</b><small id="shopDesc"></small></div>
+      <button class="cta" id="shopBtn">EQUIPAR</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== PERFIL ===================== -->
+<section class="screen" id="scr-profile">
+  <header class="bar"><button class="back" data-back>‹</button><h2>PERFIL Y LOGROS</h2><div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
+  <div class="scroll profile">
+    <div class="stats-grid" id="statsGrid"></div>
+    <h3>VICTORIAS POR DEPORTE</h3>
+    <div class="sport-wins" id="sportWins"></div>
+    <h3>LOGROS <span id="achCount"></span></h3>
+    <div class="ach-grid" id="achGrid"></div>
+  </div>
+</section>
+
+<!-- ===================== AMIGOS ===================== -->
+<section class="screen" id="scr-friends">
+  <header class="bar"><button class="back" data-back>‹</button><h2>AMIGOS</h2>
+    <div class="shop-tabs"><button class="sel" data-ftab="friends">👥 MIS AMIGOS</button><button data-ftab="recent">🕒 RECIENTES</button></div></header>
+  <div class="scroll"><p class="note" id="friendsNote"></p><div class="friend-list" id="friendList"></div></div>
 </section>
 
 <!-- ===================== UNIRSE ===================== -->
@@ -78,6 +124,7 @@
     <div class="code-pill" id="lobbyCode">------</div>
     <button class="pill-btn" id="btnInvite">📨 INVITAR</button>
     <button class="pill-btn ghost" id="btnCopy">📋</button>
+    <button class="pill-btn" id="btnInviteFriends">👥 AMIGOS</button>
   </header>
   <div class="lobby">
     <div class="teams">
@@ -132,6 +179,8 @@
   </div>
   <div id="volleyHUD"><span id="volleyTxt">SAQUE</span><div class="touch-dots"><i id="vd1"></i><i id="vd2"></i><i id="vd3"></i></div></div>
   <div id="emoteBar"></div>
+  <div id="miniBanner"></div>
+  <button id="replayTag">⏪ REPETICIÓN · toca para saltar</button>
   <div id="banner"></div>
   <div id="status"></div>
   <button id="btnSkip">⏭ SIGUIENTE RONDA</button>
@@ -183,6 +232,8 @@
         <div class="es red"><small>ROJO</small><b id="endR">0</b></div>
       </div>
       <div class="scorers" id="endScorers"></div>
+      <div class="end-rewards" id="endRewards"></div>
+      <div class="end-tour" id="endTour"></div>
       <div class="end-btns"><button class="pill-btn" id="endMenu">MENÚ</button><button class="cta" id="endAgain">REVANCHA</button></div>
     </div>
   </div>
@@ -197,19 +248,63 @@
   </div>
 </div>
 
-<div class="modal" id="mdl-settings">
+<div class="modal settings-modal" id="mdl-settings">
+  <div class="set-card">
+    <aside class="set-nav">
+      <div class="set-title">⚙️ AJUSTES</div>
+      <button class="sel" data-tab="graficos">🎨 Gráficos</button>
+      <button data-tab="controles">🎮 Controles</button>
+      <button data-tab="sonido">🔊 Sonido</button>
+      <button data-tab="juego">🧩 Juego</button>
+      <button data-tab="acerca">ℹ️ Versión</button>
+      <button class="set-close" data-close>LISTO</button>
+    </aside>
+    <section class="set-body">
+      <div class="set-tab show" data-tab="graficos">
+        <div class="opt"><div><b>Calidad gráfica</b><small>BAJA quita sombras y va más fluido en teléfonos sencillos. Se aplica en el próximo partido.</small></div><div class="seg" id="setQuality"><span data-v="baja">BAJA</span><span data-v="media">MEDIA</span><span data-v="alta">ALTA</span></div></div>
+        <div class="opt"><div><b>Cámara</b><small>Qué tan cerca se ve la cancha.</small></div><div class="seg" id="setCamera"><span data-v="cerca">CERCA</span><span data-v="media">MEDIA</span><span data-v="lejos">LEJOS</span></div></div>
+        <div class="opt"><div><b>Personajes</b><small>Los 3D de la tienda o los muñecos clásicos (más livianos).</small></div><div class="seg" id="setModels"><span data-v="propios">3D</span><span data-v="clasico">CLÁSICOS</span></div></div>
+        <div class="opt"><div><b>Repeticiones</b><small>Ver la jugada en cámara lenta después de cada gol.</small></div><div class="seg" id="setReplay"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
+      </div>
+      <div class="set-tab" data-tab="controles">
+        <div class="opt"><div><b>Opacidad de botones</b><small>Bájala si los botones no te dejan ver la cancha.</small></div><div class="seg" id="setOpacity"><span data-v="1">100%</span><span data-v="0.7">70%</span><span data-v="0.45">45%</span><span data-v="0.25">25%</span></div></div>
+        <div class="opt"><div><b>Botones derechos</b><small>Clásica, en arco alrededor del botón de acción o todo en una fila.</small></div><div class="seg" id="setLayout"><span data-v="clasica">CLÁSICA</span><span data-v="arco">ARCO</span><span data-v="fila">EN FILA</span></div></div>
+        <div class="opt"><div><b>Vibración</b><small>Al chocar o caerte de la silla.</small></div><div class="seg" id="setVib"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
+        <p class="note">Tiro especial: mantén presionado el botón de acción cuando tengas el balón y suelta cuando la barra esté llena.</p>
+      </div>
+      <div class="set-tab" data-tab="sonido">
+        <div class="opt"><div><b>Efectos de sonido</b><small>Patadas, choques, silbato…</small></div><div class="seg" id="setSound"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
+        <div class="opt"><div><b>Narrador</b><small>Comenta los goles y jugadas en voz alta.</small></div><div class="seg" id="setNarr"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
+      </div>
+      <div class="set-tab" data-tab="juego">
+        <div class="opt"><div><b>Tu nombre</b><small>Así te ven en la cancha y tus amigos.</small></div><button class="pill-btn" id="setName">✏️ CAMBIAR</button></div>
+        <div class="opt"><div><b>Cómo jugar</b><small>Controles, deportes y reglas.</small></div><button class="pill-btn" data-go="howto">❓ VER</button></div>
+      </div>
+      <div class="set-tab" data-tab="acerca">
+        <div class="opt"><div><b>Versión instalada</b><small id="verTxt">—</small></div><button class="cta" id="btnUpdate">BUSCAR ACTUALIZACIÓN</button></div>
+        <p class="note" id="updTxt">En la APK, si hay una versión nueva, se descarga desde aquí y solo tienes que instalarla encima.</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="modal" id="mdl-update">
   <div class="panel">
-    <h2>AJUSTES</h2>
-    <div class="set-row"><span>Calidad gráfica</span><div class="chips" id="setQuality"><span data-v="baja">BAJA</span><span data-v="media">MEDIA</span><span data-v="alta">ALTA</span></div></div>
-    <div class="set-row"><span>Cámara</span><div class="chips" id="setCamera"><span data-v="cerca">CERCA</span><span data-v="media">MEDIA</span><span data-v="lejos">LEJOS</span></div></div>
-    <div class="set-row"><span>Opacidad de botones</span><div class="chips" id="setOpacity"><span data-v="1">100%</span><span data-v="0.7">70%</span><span data-v="0.45">45%</span><span data-v="0.25">25%</span></div></div>
-    <div class="set-row"><span>Botones derechos</span><div class="chips" id="setLayout"><span data-v="clasica">CLÁSICA</span><span data-v="arco">ARCO</span><span data-v="fila">EN FILA</span></div></div>
-    <div class="set-row"><span>Personajes</span><div class="chips" id="setModels"><span data-v="propios">3D NUEVOS</span><span data-v="clasico">CLÁSICOS</span></div></div>
-    <div class="set-row"><span>Narrador</span><div class="chips" id="setNarr"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
-    <div class="set-row"><span>Sonido</span><div class="chips" id="setSound"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
-    <div class="set-row"><span>Vibración</span><div class="chips" id="setVib"><span data-v="1">SÍ</span><span data-v="0">NO</span></div></div>
-    <p class="note">Si tu teléfono va lento, usa calidad BAJA (sin sombras). Los cambios de calidad se aplican en el próximo partido.</p>
-    <button class="cta" data-close>LISTO</button>
+    <div class="end-icon">🚀</div>
+    <h2 id="updTitle">¡NUEVA VERSIÓN!</h2>
+    <p class="note" id="updBody">Hay una versión nueva de Oficina FC.</p>
+    <button class="cta" id="updGo">DESCARGAR E INSTALAR</button>
+    <button class="pill-btn wide" data-close>MÁS TARDE</button>
+  </div>
+</div>
+
+<div class="modal" id="mdl-invite">
+  <div class="panel">
+    <div class="end-icon">📨</div>
+    <h2 id="invTitle">INVITACIÓN</h2>
+    <p class="note" id="invBody"></p>
+    <button class="cta" id="invGo">UNIRME</button>
+    <button class="pill-btn wide" data-close>AHORA NO</button>
   </div>
 </div>
 

@@ -66,7 +66,8 @@ Reglas de los nombres de las animaciones (el juego las reconoce por el nombre de
 | `disapproval`, `angry`, `yell`, `sad`, `defeat` | Cuando le meten gol y emotes de enojo |
 | `thumb` | Emote 🤝 / pulgar arriba |
 
-- Si hay varios personajes, se reparten entre los 6 jugadores (cada uno con gorra del color de su equipo).
+- **Precio en la tienda:** ponlo al final del nombre del archivo, por ejemplo `vaquero_3500.fbx` → aparece como "Vaquero" a 3.500 billetes. Sin precio, el primer personaje es gratis y los demás cuestan 3.000.
+- Cada jugador usa el personaje que equipó en la tienda; los bots usan el personaje gratis.
 - Todos deben ser riggeados en Mixamo para que compartan el mismo esqueleto.
 - Mantén cada personaje por debajo de ~5.000 triángulos para que corra en teléfonos de gama baja.
 - Para borrar uno: abre el archivo en GitHub → ⋯ → Delete file → Commit.

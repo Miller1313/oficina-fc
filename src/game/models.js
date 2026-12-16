@@ -212,45 +212,47 @@ export function makeCharacter(team, idx, number) {
 }
 
 // ---------- silla de oficina ----------
-export function makeChair(team) {
+// El cojín y el respaldo van del color del equipo; el marco depende de la silla comprada en la tienda.
+const FABRIC = [0x1f5aa0, 0xa32a2a];
+export function makeChair(team, skin) {
   const T = TEAM[team];
+  skin = skin || { frame: 0x161b22, metal: 0x4a5560 };
+  const frame = mat(skin.frame, 0.5, skin.metalness ? skin.metalness * 0.6 : 0.1);
+  const metal = skin.emissive ? new THREE.MeshStandardMaterial({ color: skin.metal, emissive: skin.emissive, emissiveIntensity: 0.9, roughness: 0.3 }) : mat(skin.metal, 0.25, skin.metalness || 0.8);
+  const fabric = mat(FABRIC[team], 0.85);
+  const fabricDark = mat(team === 0 ? 0x173f70 : 0x6e1c1c, 0.9);
   const chair = new THREE.Group();
-  // base de 5 patas con ruedas
-  cyl(chair, 0.13, 0.16, 0.12, 12, M.darkSteel, 0, 0.26, 0);
-  const wheels = [];
+  cyl(chair, 0.13, 0.16, 0.12, 12, metal, 0, 0.26, 0);
   for (let i = 0; i < 5; i++) {
     const a = (i * Math.PI * 2) / 5;
     const dx = Math.cos(a), dz = Math.sin(a);
-    const leg = rbox(chair, 0.62, 0.07, 0.1, 0.03, M.plasticDark, dx * 0.32, 0.24, dz * 0.32);
+    const leg = rbox(chair, 0.62, 0.07, 0.1, 0.03, frame, dx * 0.32, 0.24, dz * 0.32);
     leg.rotation.y = -a;
-    box(chair, 0.06, 0.1, 0.08, M.darkSteel, dx * 0.6, 0.17, dz * 0.6);
+    box(chair, 0.06, 0.1, 0.08, metal, dx * 0.6, 0.17, dz * 0.6);
     const w = cyl(chair, 0.075, 0.075, 0.07, 12, M.black, dx * 0.6, 0.09, dz * 0.6 + 0.03);
     w.rotation.x = Math.PI / 2; w.rotation.z = Math.PI / 2;
   }
-  // pistón cromado
   cyl(chair, 0.06, 0.06, 0.42, 12, M.steel, 0, 0.5, 0);
-  cyl(chair, 0.09, 0.1, 0.18, 12, M.plasticDark, 0, 0.38, 0);
-  // asiento acolchado
-  rbox(chair, 0.98, 0.1, 0.9, 0.04, M.plasticDark, 0, 0.78, 0);
-  const seat = rbox(chair, 1.0, 0.16, 0.94, 0.08, M.fabric, 0, 0.9, 0.02);
+  cyl(chair, 0.09, 0.1, 0.18, 12, frame, 0, 0.38, 0);
+  rbox(chair, 0.98, 0.1, 0.9, 0.04, frame, 0, 0.78, 0);
+  const seat = rbox(chair, 1.0, 0.16, 0.94, 0.08, fabric, 0, 0.9, 0.02);
   seat.rotation.x = 0.04;
-  // respaldo con franjas del equipo
   const back = new THREE.Group();
   back.position.set(0, 1.46, -0.43);
   back.rotation.x = -0.1;
   chair.add(back);
-  rbox(back, 0.96, 0.98, 0.16, 0.08, M.fabric, 0, 0, 0);
-  for (const s of [-1, 1]) box(back, 0.08, 0.9, 0.02, T.accent, s * 0.3, 0, 0.085, false);
-  rbox(back, 0.58, 0.24, 0.14, 0.07, M.fabric, 0, 0.62, 0.02); // cabecera
-  box(chair, 0.1, 0.5, 0.06, M.darkSteel, 0, 1.05, -0.47);
-  // reposabrazos
+  rbox(back, 0.98, 1.0, 0.12, 0.05, frame, 0, 0, -0.03);
+  rbox(back, 0.92, 0.94, 0.14, 0.08, fabric, 0, 0, 0.02);
+  for (const s of [-1, 1]) box(back, 0.06, 0.86, 0.02, T.accent, s * 0.3, 0, 0.095, false);
+  rbox(back, 0.58, 0.24, 0.14, 0.07, fabricDark, 0, 0.62, 0.02);
+  box(chair, 0.1, 0.5, 0.06, metal, 0, 1.05, -0.47);
   for (const s of [-1, 1]) {
-    box(chair, 0.07, 0.42, 0.07, M.darkSteel, s * 0.52, 1.08, -0.08);
-    rbox(chair, 0.14, 0.07, 0.46, 0.03, M.plasticDark, s * 0.52, 1.32, 0.02);
+    box(chair, 0.07, 0.42, 0.07, metal, s * 0.52, 1.08, -0.08);
+    rbox(chair, 0.14, 0.07, 0.46, 0.03, frame, s * 0.52, 1.32, 0.02);
   }
   mergeChildren(back);
   mergeChildren(chair);
-  return { chair, wheels };
+  return { chair, wheels: [] };
 }
 
 // ---------- balones ----------
