@@ -33,8 +33,9 @@ const settings = Object.assign({ quality: isLowEnd ? "baja" : "media", camera: "
 sfx.enabled = settings.sound;
 narrator.enabled = settings.narrator;
 if (settings.models !== "clasico") assets.load();
+assets.loadChairs();
 async function ensureAssets() {
-  if (settings.models === "clasico" || assets.ready) return;
+  if (settings.models === "clasico" || assets.ready) { await Promise.race([assets.loadChairs(), new Promise((r) => setTimeout(r, 8000))]); return; }
   loading(true, "Cargando personajes…");
   await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]);
   loading(false);
@@ -119,23 +120,9 @@ $$(".set-nav [data-tab]").forEach((b) => b.addEventListener("click", () => {
 $("#setName").addEventListener("click", () => { $("#mdl-settings").classList.remove("show"); askName(); });
 $("#verTxt").textContent = `v1.0.${__BUILD__} · ${Capacitor.isNativePlatform() ? "App Android" : "Navegador"}`;
 bindChips("#setModels", () => settings.models || "propios", (v) => { settings.models = v; store.set("settings", settings); if (v !== "clasico") assets.load(); });
-bindChips("#setNarr", () => (settings.narrator ? "1" : "0"), (v) => { settings.narrator = v === "1"; narrator.enabled = settings.narrator;
-if (settings.models !== "clasico") assets.load();
-async function ensureAssets() {
-  if (settings.models === "clasico" || assets.ready) return;
-  loading(true, "Cargando personajes…");
-  await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]);
-  loading(false);
-} store.set("settings", settings); });
+bindChips("#setNarr", () => (settings.narrator ? "1" : "0"), (v) => { settings.narrator = v === "1"; narrator.enabled = settings.narrator; store.set("settings", settings); });
 bindChips("#setSound", () => (settings.sound ? "1" : "0"), (v) => { settings.sound = v === "1"; sfx.enabled = settings.sound;
-narrator.enabled = settings.narrator;
-if (settings.models !== "clasico") assets.load();
-async function ensureAssets() {
-  if (settings.models === "clasico" || assets.ready) return;
-  loading(true, "Cargando personajes…");
-  await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]);
-  loading(false);
-} store.set("settings", settings); });
+narrator.enabled = settings.narrator; store.set("settings", settings); });
 bindChips("#setVib", () => (settings.vibration ? "1" : "0"), (v) => { settings.vibration = v === "1"; store.set("settings", settings); });
 
 // ---------------------------------------------------------------- configuración del partido
@@ -325,7 +312,7 @@ function stopGame() {
 }
 
 const BOT_NAMES = ["Godínez", "Contadora", "Pasante", "RRHH", "Gerente", "Cafetera", "Soporte", "Auditor"];
-const chairOf = (id) => CHAIRS.find((c) => c.id === id) || CHAIRS[0];
+const chairOf = (id) => CHAIRS.find((c) => c.id === id) || (id && String(id).startsWith("m-") ? { id, model: id } : CHAIRS[0]);
 function myChar() {
   const id = profile.data.char;
   if (id === "clasico") return "clasico";
@@ -824,13 +811,14 @@ profile.onChange(() => {
 let shopTab = "char", shopSel = null, shopView = null;
 const shopItems = () => shopTab === "char"
   ? [{ id: "clasico", nombre: "Muñeco Clásico", precio: 0, desc: "El de toda la vida, ligero para cualquier teléfono" }, ...assets.chars.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio || 0, desc: c.precio ? "Personaje 3D" : "Personaje 3D gratis" }))]
-  : shopTab === "chair" ? CHAIRS.map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc, color: c.frame }))
+  : shopTab === "chair" ? [...CHAIRS.map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc, color: c.frame })), ...assets.chairs.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio, desc: "Silla 3D · el cojín toma el color de tu equipo", model: true }))]
   : profile.catalog(shopTab).map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc + (c.emotes ? " · " + c.emotes.join(" ") : ""), icon: c.icon || (c.emotes && c.emotes[0]) }));
 const owns = (it) => (shopTab === "char" ? (it.id === "clasico" || profile.ownsChar(it.id, it.precio)) : shopTab === "chair" ? profile.ownsChair(it.id) : profile.owns(shopTab, it.id));
 const equipped = (it) => (shopTab === "char" ? myChar() === it.id : shopTab === "chair" ? profile.data.chair === it.id : shopTab === "fx" ? profile.data.fx === it.id : shopTab === "trail" ? profile.data.trail === it.id : false);
 async function openShop() {
   show("shop");
   if (!assets.ready) { loading(true, "Cargando tienda…"); await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]); loading(false); }
+  await Promise.race([assets.loadChairs(), new Promise((r) => setTimeout(r, 8000))]);
   shopSel = null;
   renderShop();
   startShopView();
@@ -845,7 +833,7 @@ function renderShop() {
   if (!shopSel || !items.find((i) => i.id === shopSel)) shopSel = (items.find(equipped) || items[0]).id;
   $("#shopGrid").innerHTML = items.map((it) => {
     const st = equipped(it) ? `<span class="price eq">✔ EQUIPADO</span>` : owns(it) ? `<span class="price own">TUYO</span>` : `<span class="price">💵 ${it.precio.toLocaleString("es")}</span>`;
-    const ic = shopTab === "char" ? `<span class="ic">${it.id === "clasico" ? "🧍" : "🧑‍💼"}</span>` : shopTab === "chair" ? `<span class="swatch" style="background:#${it.color.toString(16).padStart(6, "0")}"></span>` : `<span class="ic">${it.icon || "✨"}</span>`;
+    const ic = shopTab === "char" ? `<span class="ic">${it.id === "clasico" ? "🧍" : "🧑‍💼"}</span>` : shopTab === "chair" ? (it.model ? `<span class="ic">🪑</span>` : `<span class="swatch" style="background:#${it.color.toString(16).padStart(6, "0")}"></span>`) : `<span class="ic">${it.icon || "✨"}</span>`;
     return `<div class="item ${it.id === shopSel ? "sel" : ""}" data-id="${esc(it.id)}">${ic}<b>${esc(it.nombre)}</b><small>${esc(it.desc || "")}</small>${st}</div>`;
   }).join("");
   const it = items.find((i) => i.id === shopSel);

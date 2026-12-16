@@ -5,6 +5,7 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 
+import { setChairModelMaker } from "./models.js";
 const fbx = new FBXLoader();
 const gltf = new GLTFLoader();
 const STAND_HEIGHT = 3.4; // altura del personaje de pie en unidades del juego
@@ -13,12 +14,34 @@ const HIPS_ON_SEAT = 0.1; // altura de la cadera sobre el punto de apoyo (encima
 export const assets = {
   ready: false,
   chars: [],          // plantillas de personaje
+  chairs: [],         // sillas 3D propias (public/sillas)
+  chairPromise: null,
+  getChair(id) { return this.chairs.find((c) => c.id === id) || null; },
+  // las sillas se cargan siempre (aunque se usen los muñecos clásicos)
+  loadChairs() {
+    if (this.chairPromise) return this.chairPromise;
+    this.chairPromise = (async () => {
+      try {
+        const res = await fetch("./modelos.json", { cache: "no-cache" });
+        if (!res.ok) return;
+        const m = await res.json();
+        for (const info of m.sillas || []) {
+          try {
+            const { scene } = await loadFile(info.file);
+            this.chairs.push(Object.assign(prepareChair(scene), info));
+          } catch (e) { console.warn("silla", info.file, e); }
+        }
+      } catch (e) { console.warn("sillas", e); }
+    })();
+    return this.chairPromise;
+  },
   clips: { idle: null, clap: null, laugh: null, thumbs: null, upset: [], celebrate: [] },
   promise: null,
   getChar(id) { return this.chars.find((c) => c.id === id) || null; },
   load() {
     if (this.promise) return this.promise;
     this.promise = (async () => {
+      this.loadChairs();
       try {
         const res = await fetch("./modelos.json", { cache: "no-cache" });
         if (!res.ok) return;
@@ -50,6 +73,7 @@ export const assets = {
           } catch (e) { console.warn("personaje", info.file, e); }
         }
       } catch (e) { console.warn("modelos", e); }
+      await this.chairPromise;
       this.ready = true;
     })();
     return this.promise;
@@ -256,3 +280,68 @@ export function updateCustom(v, dt, now, state) {
   rotBone(b.rightleg, AX, legR * 0.9 * (1 - st) - st * Math.PI * 0.4 + (st > 0.5 ? Math.max(0, -legR) * 0.8 : 0), r);
   rotBone(b.leftleg, AX, legL * 0.9 * (1 - st) - st * Math.PI * 0.4 + (st > 0.5 ? Math.max(0, -legL) * 0.8 : 0), r);
 }
+
+// ---------- sillas propias ----------
+// Acomoda cualquier silla: la gira para que el respaldo quede atrás, la escala para que el
+// cojín quede a la altura del personaje y tiñe la tela con el color de cada equipo.
+const SEAT_TOP = 0.98;          // altura del cojín en el juego
+const FLOOR_Y = -0.28;          // altura del piso de la cancha
+const TEAM_TINT = [0x2f78c6, 0xc83a3a];
+function prepareChair(model) {
+  const holder = new THREE.Group();
+  holder.add(model);
+  holder.updateMatrixWorld(true);
+  let bb = new THREE.Box3().setFromObject(model, true), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  // el respaldo es la parte más alta: su dirección dice dónde está "atrás"
+  const v = new THREE.Vector3(), m = new THREE.Vector3(); let n = 0;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.y > bb.min.y + sz.y * 0.8) { m.add(v); n++; } }
+  });
+  if (n) {
+    m.divideScalar(n);
+    const rot = Math.PI - Math.atan2(m.x - c.x, m.z - c.z);
+    holder.rotation.y = Math.round(rot / (Math.PI / 2)) * (Math.PI / 2);
+    holder.updateMatrixWorld(true);
+  }
+  bb = new THREE.Box3().setFromObject(holder, true); sz = bb.getSize(new THREE.Vector3()); c = bb.getCenter(new THREE.Vector3());
+  // altura del cojín: rayos hacia abajo un poco delante del centro
+  const rc = new THREE.Raycaster(), hits = [];
+  let seatMat = null;
+  for (const fx of [-0.15, 0, 0.15]) for (const fz of [0.05, 0.15, 0.25]) {
+    rc.set(new THREE.Vector3(c.x + fx * sz.x, bb.max.y + 1, c.z + fz * sz.z), new THREE.Vector3(0, -1, 0));
+    const h = rc.intersectObject(holder, true).find((h) => h.point.y < bb.min.y + sz.y * 0.75);
+    if (h) {
+      hits.push(h.point.y - bb.min.y);
+      if (fx === 0 && fz === 0.15) { const mt = h.object.material; seatMat = Array.isArray(mt) ? mt[(h.face && h.face.materialIndex) || 0] : mt; }
+    }
+  }
+  hits.sort((a, b) => a - b);
+  const seat = hits.length ? hits[Math.floor(hits.length / 2)] : sz.y * 0.45;
+  const k = (SEAT_TOP - FLOOR_Y) / Math.max(seat, 1e-6);
+  const root = new THREE.Group();
+  holder.scale.setScalar(k);
+  holder.position.set(-c.x * k, -bb.min.y * k + FLOOR_Y, -c.z * k);
+  root.add(holder);
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { template: root, seatMat };
+}
+export function makeModelChair(team, id) {
+  const t = assets.getChair(id);
+  if (!t) return null;
+  const chair = t.template.clone(true);
+  // materiales propios por silla; la tela del asiento toma el color del equipo
+  const tint = new THREE.Color(TEAM_TINT[team]);
+  chair.traverse((o) => {
+    if (!o.isMesh) return;
+    const fix = (mt) => {
+      const c = mt.clone();
+      if (mt === t.seatMat && c.color) c.color.lerp(tint, 0.7);
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+  });
+  return chair;
+}
+setChairModelMaker(makeModelChair);

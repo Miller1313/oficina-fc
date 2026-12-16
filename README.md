@@ -72,3 +72,16 @@ Reglas de los nombres de las animaciones (el juego las reconoce por el nombre de
 - Mantén cada personaje por debajo de ~5.000 triángulos para que corra en teléfonos de gama baja.
 - Para borrar uno: abre el archivo en GitHub → ⋯ → Delete file → Commit.
 - En el juego, Ajustes → Personajes permite volver a los muñecos clásicos.
+
+
+## Agregar sillas 3D
+
+Igual que los personajes, pero en la carpeta `public/sillas/`:
+
+1. En GitHub entra a `public/sillas` → **Add file → Upload files** y sube el `.glb` (también sirve `.gltf` o `.fbx`).
+2. Ponle el precio al final del nombre: `gamer_4000.glb` → "Gamer", 4000 billetes. Sin precio cuesta 2000.
+3. Guarda (Commit). Se compila sola y aparece en la tienda, pestaña **Sillas**.
+
+El juego acomoda cada silla automáticamente: la gira para que el respaldo quede atrás, la escala para que el
+cojín quede a la altura del personaje, la apoya en el piso y tiñe la tela del asiento con el color del equipo.
+Recomendado: sillas low poly (menos de 5.000 triángulos, menos de 3 MB).

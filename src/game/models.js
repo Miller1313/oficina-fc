@@ -215,6 +215,10 @@ export function makeCharacter(team, idx, number) {
 // El cojín y el respaldo van del color del equipo; el marco depende de la silla comprada en la tienda.
 const FABRIC = [0x1f5aa0, 0xa32a2a];
 export function makeChair(team, skin) {
+  if (skin && skin.model && chairModelMaker) {
+    const c = chairModelMaker(team, skin.model);
+    if (c) return { chair: c, wheels: [] };
+  }
   const T = TEAM[team];
   skin = skin || { frame: 0x161b22, metal: 0x4a5560 };
   const frame = mat(skin.frame, 0.5, skin.metalness ? skin.metalness * 0.6 : 0.1);
@@ -254,6 +258,10 @@ export function makeChair(team, skin) {
   mergeChildren(chair);
   return { chair, wheels: [] };
 }
+
+// las sillas 3D propias se registran desde assets.js (evita dependencia circular)
+let chairModelMaker = null;
+export function setChairModelMaker(f) { chairModelMaker = f; }
 
 // ---------- balones ----------
 export function makeBalls(parent) {

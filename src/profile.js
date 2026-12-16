@@ -163,6 +163,7 @@ export const profile = {
   exportData() { return JSON.parse(JSON.stringify(data)); },
   importData(d) { if (!d || typeof d !== "object") return; data = Object.assign(empty(), d); data.stats = Object.assign(empty().stats, d.stats || {}); try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} listeners.forEach((f) => f()); },
   ownsChair(id) { return data.ownedChairs.includes(id) || (CHAIRS.find((c) => c.id === id) || {}).price === 0; },
+  // las sillas 3D (id "m-...") se compran con su precio de la tienda; ownsChair sirve igual
   buy(kind, id, price) {
     if (data.coins < price) return false;
     data.coins -= price; data.bought++;
