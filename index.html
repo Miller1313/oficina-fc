@@ -23,7 +23,7 @@
       <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#ffd166"/><path d="M20 12h24a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-9v6h9a2 2 0 0 1 2 2v4h-4v-2H22v2h-4v-4a2 2 0 0 1 2-2h9v-6h-9a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="#0b1420"/><circle cx="20" cy="54" r="3" fill="#0b1420"/><circle cx="44" cy="54" r="3" fill="#0b1420"/><circle cx="32" cy="56" r="3" fill="#0b1420"/></svg>
       <div class="brand-txt"><span class="b1">OFICINA</span><span class="b2">FC</span></div>
     </div>
-    <button class="profile" id="btnProfile"><span class="pav">🧑‍💼</span><span class="pinfo"><small>JUGADOR</small><b id="profName">Pon tu nombre</b></span><span class="pedit">✏️</span></button>
+    <button class="profile" id="btnProfile"><span class="pav">🧑‍💼</span><span class="pinfo"><small id="profLeague">JUGADOR</small><b id="profName">Pon tu nombre</b></span><span class="pedit">✏️</span></button>
     <button class="coins" data-go="shop"><span>💵</span><b class="coinsVal">0</b></button>
     <div class="top-icons"><button class="icon-btn" data-go="howto" aria-label="Cómo jugar">❓</button><button class="icon-btn" data-go="settings" aria-label="Ajustes">⚙️</button></div>
   </header>
@@ -31,9 +31,13 @@
     <button class="tile solo" data-go="solo">
       <span class="tile-glow"></span>
       <span class="tile-art">🤖</span>
-      <span class="tile-txt"><b>JUGAR SOLO</b><small>Tú y 2 bots contra 3 bots</small></span>
+      <span class="tile-txt"><b>JUGAR SOLO</b><small>Elige deporte, escenario y cuántos bots</small></span>
       <span class="tile-play">▶</span>
     </button>
+    <div class="tiles-col">
+      <button class="tile story" data-go="story"><span class="tile-art sm">📖</span><span class="tile-txt"><b>MODO HISTORIA</b><small id="storyProg">Asciende de pasante a CEO</small></span></button>
+      <button class="tile retos" data-go="retos"><span class="tile-art sm">🎯</span><span class="tile-txt"><b>RETOS Y LIGA</b><small id="retosProg">Retos diarios y semanales</small></span><i class="nav-badge" id="retosBadge"></i></button>
+    </div>
     <div class="tiles-col">
       <button class="tile host" data-go="host"><span class="tile-art sm">📣</span><span class="tile-txt"><b>CREAR SALA</b><small>Invita a tus panas con un código</small></span></button>
       <button class="tile join" data-go="join"><span class="tile-art sm">🔑</span><span class="tile-txt"><b>UNIRSE</b><small>Entra con el código de un amigo</small></span></button>
@@ -49,37 +53,58 @@
 
 <!-- ===================== CONFIGURAR PARTIDO ===================== -->
 <section class="screen" id="scr-setup">
-  <header class="bar"><button class="back" data-back>‹</button><h2 id="setupTitle">PARTIDO SOLO</h2></header>
-  <div class="scroll">
-    <div class="team-names" id="teamNamesBox">
-      <label class="tname blue"><span>EQUIPO 1</span><input id="inTeam0" maxlength="12" placeholder="AZUL" autocomplete="off"></label>
-      <span class="tvs">VS</span>
-      <label class="tname red"><span>EQUIPO 2</span><input id="inTeam1" maxlength="12" placeholder="ROJO" autocomplete="off"></label>
+  <header class="bar"><button class="back" data-back>‹</button><h2 id="setupTitle">PARTIDO SOLO</h2><span id="setupStory" class="setup-story"></span></header>
+  <div class="setup2">
+    <div class="sx-left">
+      <div class="sx-sec"><div class="sx-h">DEPORTE <small id="sportDesc"></small></div><div class="rowpick" id="sportCards"></div></div>
+      <div class="sx-sec"><div class="sx-h">ESCENARIO <small id="arenaDesc"></small></div><div class="rowpick arenas" id="arenaCards"></div></div>
+      <div class="sx-opts">
+        <div class="sx-opt"><span>DURACIÓN</span><div class="seg chips" id="minChips"><span data-v="2">2'</span><span data-v="3" class="sel">3'</span><span data-v="5">5'</span></div></div>
+        <div class="sx-opt"><span>MODO</span><div class="seg chips" id="rulesChips"><span data-v="clasico">CLÁSICO</span><span data-v="puntos">PUNTOS</span><span data-v="caos">CAOS</span></div></div>
+        <div class="sx-opt"><span>FORMATO</span><div class="seg chips" id="formatChips"><span data-v="partido">PARTIDO</span><span data-v="torneo">TORNEO ×3</span></div></div>
+        <div class="sx-opt" id="diffBox"><span>BOTS</span><div class="seg chips" id="diffChips"><span data-v="facil">FÁCIL</span><span data-v="normal" class="sel">NORMAL</span><span data-v="dificil">DIFÍCIL</span></div></div>
+      </div>
+      <p class="note" id="rulesNote"></p>
     </div>
-    <h3>DEPORTE</h3>
-    <div class="cards" id="sportCards"></div>
-    <h3>ESCENARIO</h3>
-    <div class="cards arenas" id="arenaCards"></div>
-    <div class="opts">
-      <div><h3>DURACIÓN</h3><div class="chips" id="minChips"><span data-v="2">2 MIN</span><span data-v="3" class="sel">3 MIN</span><span data-v="5">5 MIN</span></div></div>
-      <div><h3>FORMATO</h3><div class="chips" id="formatChips"><span data-v="partido">PARTIDO</span><span data-v="torneo">TORNEO (3)</span></div></div>
-      <div><h3>MODO</h3><div class="chips" id="rulesChips"><span data-v="clasico">CLÁSICO</span><span data-v="puntos">A PUNTOS</span><span data-v="caos">CAOS</span></div></div>
-      <div id="diffBox"><h3>BOTS</h3><div class="chips" id="diffChips"><span data-v="facil">FÁCIL</span><span data-v="normal" class="sel">NORMAL</span><span data-v="dificil">DIFÍCIL</span></div></div>
+    <div class="sx-right">
+      <div class="rost">
+        <div class="rost-team blue"><input id="inTeam0" maxlength="12" placeholder="AZUL" autocomplete="off"><div class="rost-slots" id="rost0"></div></div>
+        <div class="rost-vs">VS</div>
+        <div class="rost-team red"><input id="inTeam1" maxlength="12" placeholder="ROJO" autocomplete="off"><div class="rost-slots" id="rost1"></div></div>
+      </div>
+      <div class="rost-tools"><button class="pill-btn" id="rostSwap">⇄ CAMBIAR DE EQUIPO</button><button class="pill-btn" id="rostAuto">🤖 LLENAR CON BOTS</button></div>
+      <p class="rost-help" id="rostHelp">Toca un puesto libre para poner un bot · toca un bot para quitarlo</p>
+      <button class="cta" id="setupGo">¡A JUGAR!</button>
     </div>
-    <p class="note" id="rulesNote">Clásico: por tiempo; si hay empate, desempate de 1 minuto y luego muerte súbita.</p>
   </div>
-  <footer class="foot"><button class="cta" id="setupGo">¡A JUGAR!</button></footer>
+</section>
+
+<!-- ===================== HISTORIA ===================== -->
+<section class="screen" id="scr-story">
+  <header class="bar"><button class="back" data-back>‹</button><h2>MODO HISTORIA</h2><span class="story-sub" id="storySub"></span><div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
+  <p class="story-intro">Llegaste a la empresa como pasante. Gánale a cada departamento en su deporte favorito para subir piso por piso hasta la oficina del CEO.</p>
+  <div class="story-map" id="storyMap"></div>
+</section>
+
+<!-- ===================== RETOS Y LIGA ===================== -->
+<section class="screen" id="scr-retos">
+  <header class="bar"><button class="back" data-back>‹</button><h2>RETOS Y LIGA</h2><div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
+  <div class="retos">
+    <div class="league-card" id="leagueCard"></div>
+    <div class="ch-col"><div class="ch-h">☀️ RETOS DIARIOS <small id="chDayLeft"></small></div><div id="chDaily"></div></div>
+    <div class="ch-col"><div class="ch-h">📅 RETOS SEMANALES <small id="chWeekLeft"></small></div><div id="chWeekly"></div></div>
+  </div>
 </section>
 
 <!-- ===================== TIENDA ===================== -->
 <section class="screen" id="scr-shop">
   <header class="bar"><button class="back" data-back>‹</button><h2>TIENDA</h2>
-    <div class="shop-tabs"><button class="sel" data-shop="char">🧑‍💼 PERSONAJES</button><button data-shop="chair">🪑 SILLAS</button></div>
+    <div class="shop-tabs"><button class="sel" data-shop="char">🧑‍💼<span> PERSONAJES</span></button><button data-shop="chair">🪑<span> SILLAS</span></button><button data-shop="fx">🎊<span> GOLES</span></button><button data-shop="trail">💨<span> ESTELAS</span></button><button data-shop="pack">😎<span> EMOTES</span></button></div>
     <div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
   <div class="shop">
     <div class="shop-grid" id="shopGrid"></div>
     <div class="shop-side">
-      <canvas id="shopCanvas"></canvas>
+      <canvas id="shopCanvas"></canvas><div id="shopBig" class="shop-big" style="display:none"></div>
       <div class="shop-info"><b id="shopName">—</b><small id="shopDesc"></small></div>
       <button class="cta" id="shopBtn">EQUIPAR</button>
     </div>
@@ -89,7 +114,8 @@
 <!-- ===================== PERFIL ===================== -->
 <section class="screen" id="scr-profile">
   <header class="bar"><button class="back" data-back>‹</button><h2>PERFIL Y LOGROS</h2><div class="coins big"><span>💵</span><b class="coinsVal">0</b></div></header>
-  <div class="scroll profile">
+  <div class="scroll profile-page">
+    <div class="profile-league" id="profLeagueBox"></div>
     <div class="stats-grid" id="statsGrid"></div>
     <h3>VICTORIAS POR DEPORTE</h3>
     <div class="sport-wins" id="sportWins"></div>
@@ -180,6 +206,7 @@
   <div id="volleyHUD"><span id="volleyTxt">SAQUE</span><div class="touch-dots"><i id="vd1"></i><i id="vd2"></i><i id="vd3"></i></div></div>
   <div id="emoteBar"></div>
   <div id="miniBanner"></div>
+  <div id="countdown"></div>
   <button id="replayTag">⏪ REPETICIÓN · toca para saltar</button>
   <div id="banner"></div>
   <div id="status"></div>
@@ -233,6 +260,7 @@
       </div>
       <div class="scorers" id="endScorers"></div>
       <div class="end-rewards" id="endRewards"></div>
+      <div class="end-league" id="endLeague"></div>
       <div class="end-tour" id="endTour"></div>
       <div class="end-btns"><button class="pill-btn" id="endMenu">MENÚ</button><button class="cta" id="endAgain">REVANCHA</button></div>
     </div>
@@ -256,6 +284,7 @@
       <button data-tab="controles">🎮 Controles</button>
       <button data-tab="sonido">🔊 Sonido</button>
       <button data-tab="juego">🧩 Juego</button>
+      <button data-tab="cuenta">👤 Cuenta</button>
       <button data-tab="acerca">ℹ️ Versión</button>
       <button class="set-close" data-close>LISTO</button>
     </aside>
@@ -279,6 +308,10 @@
       <div class="set-tab" data-tab="juego">
         <div class="opt"><div><b>Tu nombre</b><small>Así te ven en la cancha y tus amigos.</small></div><button class="pill-btn" id="setName">✏️ CAMBIAR</button></div>
         <div class="opt"><div><b>Cómo jugar</b><small>Controles, deportes y reglas.</small></div><button class="pill-btn" data-go="howto">❓ VER</button></div>
+      </div>
+      <div class="set-tab" data-tab="cuenta">
+        <div class="google-box" id="googleBox"></div>
+        <div class="opt"><div><b>Respaldo manual</b><small>Copia un código con todo tu progreso (billetes, compras, logros) y pégalo en otro teléfono o en la web.</small></div><div class="seg-btns"><button class="pill-btn" id="btnBackupCopy">COPIAR</button><button class="pill-btn" id="btnBackupPaste">PEGAR</button></div></div>
       </div>
       <div class="set-tab" data-tab="acerca">
         <div class="opt"><div><b>Versión instalada</b><small id="verTxt">—</small></div><button class="cta" id="btnUpdate">BUSCAR ACTUALIZACIÓN</button></div>
@@ -333,5 +366,13 @@
 <div id="toastTop"></div>
 
 <script type="module" src="./src/main.js"></script>
+<div class="modal" id="mdl-daily">
+  <div class="panel daily-sheet">
+    <h2>🎁 RECOMPENSA DIARIA</h2>
+    <p class="note">Entra todos los días para subir tu racha. ¡El día 7 trae el premio gordo!</p>
+    <div class="daily-row" id="dailyRow"></div>
+    <button class="cta" id="dailyGo">COBRAR</button>
+  </div>
+</div>
 </body>
 </html>

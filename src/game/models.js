@@ -325,7 +325,13 @@ export function makeBalls(parent) {
   st.rotation.x = Math.PI / 2;
   g.add(dodge);
 
-  return { group: g, soccer, basket, volley, puck, hand, dodge };
+  // bola de bolos
+  const bowl = new THREE.Group();
+  mesh(new THREE.SphereGeometry(0.42, 28, 20), new THREE.MeshStandardMaterial({ color: 0x1b2a6b, roughness: 0.15, metalness: 0.3 }), bowl, 0, 0, 0);
+  for (const [hx, hy] of [[-0.1, 0.36], [0.1, 0.36], [0, 0.22]]) { const h = mesh(new THREE.CircleGeometry(0.055, 10), M.black, bowl, hx, hy, 0.0, false); h.position.z = Math.sqrt(Math.max(0, 0.42 * 0.42 - hx * hx - hy * hy)) + 0.002; }
+  g.add(bowl);
+
+  return { group: g, soccer, basket, volley, puck, hand, dodge, bowl };
 }
 
 // ---------- carrito de gavetas (voleibol) ----------

@@ -44,6 +44,20 @@ export function makeCourtTexture(sport) {
     ctx.fillStyle = "#5c42a0"; ctx.fillRect(36, 24, 952, 464);
     ctx.fillStyle = "#ffd16633"; ctx.fillRect(496, 24, 32, 464);
     grain(ctx, 1024, 512, 4000, 0.04);
+  } else if (sport === "carrera") {
+    ctx.fillStyle = "#3b3f46"; ctx.fillRect(0, 0, 1024, 512);
+    grain(ctx, 1024, 512, 12000, 0.06);
+    ctx.strokeStyle = "#f4f6f0aa"; ctx.lineWidth = 5; ctx.setLineDash([26, 22]);
+    ctx.beginPath(); ctx.roundRect(150, 105, 724, 302, 150); ctx.stroke(); ctx.setLineDash([]);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { ctx.fillStyle = (x + y) % 2 ? "#111" : "#fff"; ctx.fillRect(504 + x * 10, 400 + y * 12, 10, 12); }
+  } else if (sport === "bandera") {
+    ctx.fillStyle = "#3d7f3a"; ctx.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 14; i++) if (i % 2) { ctx.fillStyle = "#377536"; ctx.fillRect(i * 73, 0, 73, 512); }
+    for (const [x, c] of [[82, "#2b7de988"], [942, "#e6394688"]]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, 256, 70, 0, Math.PI * 2); ctx.fill(); }
+  } else if (sport === "bolos") {
+    ctx.fillStyle = "#d9a86c"; ctx.fillRect(0, 0, 1024, 512);
+    for (let y = 0; y < 512; y += 18) { ctx.fillStyle = (y / 18) % 2 ? "#cf9b5e" : "#ddb07a"; ctx.fillRect(0, y, 1024, 17); }
+    ctx.fillStyle = "#1d4e8955"; ctx.fillRect(0, 150, 120, 212); ctx.fillStyle = "#a32b2b55"; ctx.fillRect(904, 150, 120, 212);
   } else if (sport === "royale") {
     ctx.fillStyle = "#3a3f47"; ctx.fillRect(0, 0, 1024, 512);
     grain(ctx, 1024, 512, 12000, 0.06);
@@ -70,7 +84,7 @@ export function makeCourtTexture(sport) {
 
   ctx.strokeStyle = sport === "hockey" ? "#ef4444cc" : "#f4f6f0ee";
   ctx.lineWidth = 7;
-  if (sport === "royale") {
+  if (sport === "royale" || sport === "carrera" || sport === "bandera") {
     // sin líneas de cancha
   } else if (sport === "volleyball" || sport === "dodgeball") {
     ctx.strokeRect(36, 24, 952, 464);

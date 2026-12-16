@@ -8,7 +8,7 @@ export function createHud() {
     vHud: $("#volleyHUD"), vTxt: $("#volleyTxt"), vd: [$("#vd1"), $("#vd2"), $("#vd3")],
     banner: $("#banner"), status: $("#status"), net: $("#netTag"),
     boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"), pass: $("#btnPass"), passLbl: $("#passLbl"),
-    skip: $("#btnSkip"), mini: $("#miniBanner"), replayTag: $("#replayTag"), actBtn: $("#btnAct"),
+    skip: $("#btnSkip"), count: $("#countdown"), mini: $("#miniBanner"), replayTag: $("#replayTag"), actBtn: $("#btnAct"),
     tnB: document.querySelector(".tn.blue"), tnR: document.querySelector(".tn.red"),
     sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos") },
   };
@@ -63,13 +63,19 @@ export function createHud() {
         set("a" + k, !!on, (v) => b.classList.toggle("active", v));
       }
       set("act", s.action, (v) => (el.act.textContent = v));
+      set("count", s.count || 0, (v) => { el.count.textContent = v || ""; el.count.classList.toggle("show", v > 0); if (v) { el.count.classList.remove("tick"); void el.count.offsetWidth; el.count.classList.add("tick"); } });
       set("skip", !!s.skip, (v) => el.skip.classList.toggle("show", v));
       set("charge", Math.round((s.charge || 0) * 20), (v) => { el.actBtn.style.setProperty("--charge", v / 20); el.actBtn.classList.toggle("charging", v > 0); el.actBtn.classList.toggle("full", v >= 19); });
       if (s.teams) { set("tnB", s.teams[0], (v) => (el.tnB.textContent = v)); set("tnR", s.teams[1], (v) => (el.tnR.textContent = v)); }
       set("pass", !!s.pass, (v) => (el.pass.style.display = v ? "" : "none"));
       set("passLbl", s.passLabel || "PASAR", (v) => (el.passLbl.textContent = v));
       // voleibol
-      if (s.volley) {
+      if (s.info) {
+        set("vshow", true, () => (el.vHud.style.display = "flex"));
+        set("vtxt", s.info, (t) => { el.vTxt.textContent = t; el.vTxt.style.color = "#ffd166"; });
+        set("vdots", 0, () => el.vd.forEach((d) => (d.style.display = "none")));
+      } else if (s.volley) {
+        set("vdots", 1, () => el.vd.forEach((d) => (d.style.display = "")));
         set("vshow", true, () => (el.vHud.style.display = "flex"));
         const v = s.volley;
         const T = s.teams || ["AZUL", "ROJO"];

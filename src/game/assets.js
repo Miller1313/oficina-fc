@@ -178,9 +178,6 @@ export function makeCustomCharacter(team, charId, teamHex) {
   const bind = new Map();
   model.traverse((o) => { if (o.isBone) bind.set(o, o.quaternion.clone()); });
 
-  model.traverse((o) => {
-    if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => tintFor(m, teamHex)) : tintFor(o.material, teamHex);
-  });
 
   // palo de hockey en la mano
   const stickGroup = new THREE.Group();
