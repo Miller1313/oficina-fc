@@ -293,7 +293,7 @@ export class Game {
         stuck: 0, lastCheck: { x: hx, z: hz }, evade: 0, dribble: Math.random() * 6, phase: Math.random() * 6, goals: 0,
         net: { ax: 0, az: 0 }, netT: 0, lastCnt: { a: 0, b: 0, t: 0, m: 0, c: 0 },
         sx: hx, sz: hz, svx: 0, svz: 0, sh: 0, // datos recibidos (cliente)
-        out: false, emT: 0, dashT: 0, dashCd: 0, holdT: 0,
+        out: false, emT: 0, dashT: 0, dashCd: 0, holdT: 0, empty: !!r.empty,
         v: { root, chair, wheels, ...ch, ring, arrow, hb, bar, tag, emo, barT: 0, lastBar: "" },
       });
     });
@@ -428,7 +428,7 @@ export class Game {
 
   // ------------------------------------------------------------------ plantilla por etapa
   activeFor(stage) {
-    const act = new Array(6).fill(true);
+    const act = this.players.map((p) => !p.empty);
     if (stage === 0) return act;
     if (this.mode === "solo") {
       const keep = stage === 1 ? 2 : 1;
@@ -442,7 +442,7 @@ export class Game {
       const team = this.players.filter((p) => p.team === t);
       team.forEach((p) => { act[p.idx] = false; });
       team.filter((p) => p.human).forEach((p) => { act[p.idx] = true; count++; });
-      team.filter((p) => !p.human).forEach((p) => { if (count < N) { act[p.idx] = true; count++; } });
+      team.filter((p) => !p.human && !p.empty).forEach((p) => { if (count < N) { act[p.idx] = true; count++; } });
     }
     return act;
   }

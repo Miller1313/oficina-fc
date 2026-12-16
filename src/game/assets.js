@@ -8,7 +8,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 const fbx = new FBXLoader();
 const gltf = new GLTFLoader();
 const STAND_HEIGHT = 3.4; // altura del personaje de pie en unidades del juego
-const HIPS_ON_SEAT = 0.2; // altura de la cadera sobre el punto de apoyo (encima del cojín)
+const HIPS_ON_SEAT = 0.1; // altura de la cadera sobre el punto de apoyo (encima del cojín)
 
 export const assets = {
   ready: false,

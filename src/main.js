@@ -342,8 +342,11 @@ function buildRoster(r) {
     if (teams[t].length < 3) teams[t].push({ uid: u, name: v.name || "Jugador", human: true });
   }
   const names = [...BOT_NAMES];
+  const noBots = r && r.cfg && r.cfg.bots === false;
   const roster = [];
-  for (const t of [0, 1]) for (let i = 0; i < 3; i++) roster.push(teams[t][i] || { uid: null, name: "Bot " + names[(t * 3 + i) % names.length], human: false });
+  for (const t of [0, 1]) for (let i = 0; i < 3; i++) {
+    roster.push(teams[t][i] || (noBots ? { uid: null, name: "Libre", human: false, empty: true } : { uid: null, name: "Bot " + names[(t * 3 + i) % names.length], human: false }));
+  }
   return roster;
 }
 
@@ -386,6 +389,7 @@ function renderLobby(r) {
   const roster = buildRoster(r);
   for (const t of [0, 1]) {
     $("#slots" + t).innerHTML = roster.slice(t * 3, t * 3 + 3).map((p) => {
+      if (p.empty) return `<div class="slot bot"><span class="av">·</span><span class="nm">Puesto libre</span></div>`;
       if (!p.human) return `<div class="slot bot"><span class="av">🤖</span><span class="nm">${esc(p.name)}</span><span class="tag" style="opacity:.6">BOT</span></div>`;
       const v = r.players[p.uid] || {};
       return `<div class="slot ${p.uid === me ? "me" : ""}"><span class="av">${p.uid === r.host ? "👑" : "🧑‍💼"}</span><span class="nm">${esc(p.name)}</span>${v.voice ? `<span title="voz">🔈</span>` : ""}${p.uid === me ? `<span class="tag">TÚ</span>` : ""}</div>`;
@@ -396,8 +400,11 @@ function renderLobby(r) {
   const ar = cfg.arena === "random" || !cfg.arena ? "🎲 Aleatorio" : `${ARENAS[cfg.arena].emoji} ${ARENAS[cfg.arena].name}`;
   const n = humansOf(r).length;
   const ru = RULES[cfg.rules || "clasico"] ? RULES[cfg.rules || "clasico"].name : "CLÁSICO";
-  $("#lobbyCfg").innerHTML = `<b>Deporte:</b> ${sp} · <b>Escenario:</b> ${ar} · <b>Modo:</b> ${ru} · <b>${cfg.minutes || 3} min</b><br><b>Jugadores:</b> ${n}/${MAX_PLAYERS} personas · los puestos libres los ocupan bots.`;
-  $("#btnStart").textContent = n < 2 ? "INICIAR (CON BOTS)" : "INICIAR PARTIDO";
+  const bots = cfg.bots !== false;
+  $("#lobbyCfg").innerHTML = `<b>Deporte:</b> ${sp} · <b>Escenario:</b> ${ar} · <b>Modo:</b> ${ru} · <b>${cfg.minutes || 3} min</b><br><b>Jugadores:</b> ${n}/${MAX_PLAYERS} personas · ${bots ? "los puestos libres los ocupan bots" : "sin bots: solo juegan personas"}.`;
+  $("#btnBots").textContent = bots ? "🤖 BOTS: SÍ" : "🤖 BOTS: NO";
+  $("#btnBots").classList.toggle("on", bots);
+  $("#btnStart").textContent = n < 2 && bots ? "INICIAR (CON BOTS)" : "INICIAR PARTIDO";
 }
 
 $("#btnSwitch").addEventListener("click", () => {
@@ -413,9 +420,21 @@ $("#btnBalance").addEventListener("click", () => {
   toast("Equipos equilibrados");
 });
 $("#btnCfg").addEventListener("click", () => openSetup("edit"));
+$("#btnBots").addEventListener("click", () => {
+  const r = room.data; if (!r || !room.isHost) return;
+  const cfg = { ...(r.cfg || {}) };
+  cfg.bots = cfg.bots === false;
+  fb.updateRoom(room.code, { cfg }).catch(() => {});
+  toast(cfg.bots ? "Los puestos libres se llenan con bots" : "Sin bots: juegan solo personas (ej. 1 vs 1)");
+});
 $("#btnStart").addEventListener("click", () => {
   const r = room.data; if (!r || !room.isHost) return;
   const cfg = r.cfg || {};
+  if (cfg.bots === false) {
+    const ro = buildRoster(r);
+    const per = [0, 1].map((t) => ro.slice(t * 3, t * 3 + 3).filter((p) => p.human).length);
+    if (!per[0] || !per[1]) { toast("Sin bots, cada equipo necesita al menos una persona. Usa ⇄ CAMBIAR EQUIPO o EQUILIBRAR."); return; }
+  }
   const start = {
     seq: Date.now(),
     sport: resolve(cfg.sport || "random", Object.keys(SPORTS)),
