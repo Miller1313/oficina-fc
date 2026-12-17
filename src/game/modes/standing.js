@@ -62,7 +62,7 @@ export class Stander {
       if (!s.hold && s.t >= s.end - 0.06) { s.a.fadeOut(0.12); this.shot = null; }
     }
     const busy = this.shot ? 1 : 0;
-    this.shotW += (busy - this.shotW) * Math.min(1, dt * 14);
+    this.shotW += (busy - this.shotW) * Math.min(1, dt * (busy ? 22 : 10));
     const sp = Math.hypot(lx, lz);
     const target = { idle: 1, fwd: 0, back: 0, left: 0, right: 0 };
     if (sp > 0.35) {
@@ -70,6 +70,7 @@ export class Stander {
       target.idle = 1 - f;
       if (Math.abs(lz) >= Math.abs(lx)) target[lz > 0 ? "fwd" : "back"] = f; else target[lx > 0 ? "left" : "right"] = f;
     }
+    for (const k of ["fwd", "back", "left", "right"]) if (this.base[k]) this.base[k].timeScale = 0.7 + Math.min(1.1, sp / 3.2) * 0.6;
     for (const k of Object.keys(this.w)) {
       this.w[k] += (target[k] - this.w[k]) * Math.min(1, dt * 9);
       const a = this.base[k] || (k !== "idle" ? null : null);

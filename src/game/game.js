@@ -956,7 +956,7 @@ export class Game {
     this.emit("g", { team, x: gx, z: gz, fx: sc ? sc.fx : "confeti" });
     this.emit("st", { text: label });
     this.phase = "GOAL";
-    this.phaseTimer = noBall ? 2.6 : this.settings.replay === false || this.rec.length < 20 ? 1.7 : 5.4;
+    this.phaseTimer = noBall ? 2.6 : this.settings.replay === false || this.rec.length < 20 ? 1.7 : 0.9 + Math.min(148, this.rec.length + 27) / (30 * 0.72) + 0.4;
     this.goldenEnd = this.stage === 2 || this.reachedTarget;
   }
 
@@ -2257,7 +2257,9 @@ export class Game {
 
   // ---- repetición: se graba la jugada y se reproduce en cámara lenta después de cada gol
   recordFrame(dt) {
-    if (this.phase !== "PLAYING" || this.replay) return;
+    // también se graba el segundo después del gol (para ver el festejo en la repetición)
+    const tail = this.replay && !this.replay.frames && this.phase === "GOAL";
+    if ((this.phase !== "PLAYING" && !tail) || (this.replay && !tail)) return;
     this.recT += dt;
     if (this.recT < 1 / 30) return;
     this.recT = 0;
@@ -2265,13 +2267,13 @@ export class Game {
       p: this.players.map((q) => [q.active ? 1 : 0, q.x, q.z, q.heading, q.state, q.py, q.cx, q.cy, q.cz, q.kick, q.vx, q.vz]),
       b: [this.ballPos.x, this.ballPos.y, this.ballPos.z], h: this.ballHolder ? this.ballHolder.idx : -1,
     });
-    if (this.rec.length > 90) this.rec.shift();
+    if (this.rec.length > 240) this.rec.shift();
   }
   startReplay() {
     if (NOBALL.includes(this.sport)) return;
     if (this.settings.replay === false || this.rec.length < 20) return;
-    this.replay = { frames: this.rec.slice(-70), t: -0.8 };
-    this.rec = [];
+    // repetición de la jugada completa: ~4 s antes del gol y casi 1 s después, en cámara lenta
+    this.replay = { frames: null, t: -0.9 };
   }
   applyReplay(dt) {
     const R = this.replay;
@@ -2279,7 +2281,8 @@ export class Game {
     if (this.phase !== "GOAL" && this.phase !== "END") { this.endReplay(); return false; }
     R.t += dt;
     if (R.t < 0) return false;
-    const f = R.t * 30 * 0.55;
+    if (!R.frames) { R.frames = this.rec.slice(-148); this.rec = []; if (R.frames.length < 20) { this.endReplay(); return false; } }
+    const f = R.t * 30 * 0.72;
     if (f >= R.frames.length - 1) { this.endReplay(); return false; }
     const a = R.frames[Math.floor(f)], b = R.frames[Math.floor(f) + 1], k = f - Math.floor(f);
     if (!R.saved) R.saved = { p: this.players.map((q) => ({ x: q.x, z: q.z, heading: q.heading, state: q.state, py: q.py, cx: q.cx, cy: q.cy, cz: q.cz, kick: q.kick, vx: q.vx, vz: q.vz, active: q.active })), b: this.ballPos.clone(), h: this.ballHolder };
@@ -2521,9 +2524,11 @@ export class Game {
   loop(now) {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame((t) => this.loop(t));
-    const dt = Math.min((now - this.lastT) / 1000 || 0, 0.033);
+    let dt = Math.min((now - this.lastT) / 1000 || 0, 0.033);
     this.lastT = now;
     if (this.paused) { this.renderer.render(this.scene, this.camera); return; }
+    // pausa de impacto (golpes fuertes): el juego va muy lento un instante
+    if (this.hitStop > 0) { this.hitStop -= dt; dt *= 0.12; }
     this.time += dt;
     if (this.isSim) {
       this.players.forEach((p) => this.simPlayer(p, dt));

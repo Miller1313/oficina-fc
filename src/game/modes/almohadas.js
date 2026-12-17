@@ -22,23 +22,33 @@ export class Almohadas extends Mode {
     // cojines y colchonetas por la sala
     for (const [x, z, c] of [[-14, -7.6, 0xf4a261], [14, 7.6, 0x8ecae6], [-14, 7.6, 0xe9c46a], [14, -7.6, 0xcdb4db]]) this.box(3.2, 0.3, 1.6, c, x, -0.13, z, null, { roughness: 1 });
   }
+  // almohada esponjosa: esfera aplastada con bordes inflados y costura del color del equipo
   pillow(p) {
     if (p.pillow) return;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.42, 0.22, 3, 2, 1), new THREE.MeshStandardMaterial({ color: p.team === 0 ? 0xdbeafe : 0xfee2e2, roughness: 1 }));
-    const pos = m.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setZ(i, pos.getZ(i) * (1 - Math.abs(x) * 0.9) * (1 - Math.abs(y) * 0.8)); }
-    m.geometry.computeVertexNormals();
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: p.team === 0 ? 0x2f78c6 : 0xc83a3a }));
-    m.add(stripe); m.castShadow = true;
-    p.pillow = m; p.hand = handBone(p);
-    this.g.scene.add(m);
+    const geo = new THREE.SphereGeometry(0.5, 28, 18);
+    const pos = geo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      // forma de almohada: ancha, plana y con las esquinas hinchadas
+      const x = v.x * 2.0, y = v.y * 1.25, z = v.z * 0.62;
+      const corner = Math.pow(Math.abs(v.x * v.y) * 4, 0.6) * 0.18;
+      pos.setXYZ(i, x * (1 + corner), y * (1 + corner), z * (1 - corner * 1.6));
+    }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xfbfbf8, roughness: 1 }));
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 40), new THREE.MeshStandardMaterial({ color: p.team === 0 ? 0x2f78c6 : 0xc83a3a }));
+    seam.scale.set(2.0, 1.25, 1); m.add(seam);
+    m.scale.setScalar(0.85); m.castShadow = true;
+    const holder = new THREE.Group(); holder.add(m); m.position.set(0, 0.62, 0); m.rotation.z = Math.PI / 2;
+    p.pillow = holder; p.hand = handBone(p);
+    this.g.scene.add(holder);
   }
   reset() {
     for (const p of this.g.players) {
       p.out = false;
       if (!p.active) continue;
       if (!p.pw) p.pw = {};
-      Object.assign(p.pw, { hp: 100, act: null, dodge: 0, dodgeCd: 0, down: false, stun: 0 });
+      Object.assign(p.pw, { hp: 80, act: null, dodge: 0, dodgeCd: 0, down: false, stun: 0 });
       const sx = p.team === 0 ? -1 : 1;
       p.x = p.cx = sx * (5 + (p.slot === 0 ? 0 : 3)); p.z = p.cz = (p.slot - 1) * 3.5; p.vx = p.vz = 0;
       p.heading = p.team === 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -83,11 +93,13 @@ export class Almohadas extends Mode {
             const d = Math.hypot(f.x - p.x, f.z - p.z), ang = Math.abs(angDiff(Math.atan2(f.x - p.x, f.z - p.z), p.heading));
             if (d > 2.3 || ang > 1.05) continue;
             if (f.pw.dodge > 0) { g.emit("b", { text: `💨 ¡${f.name} LO ESQUIVÓ!`, d: 700, s: 1 }); continue; }
-            const dmg = 16 + w.act.power * 26;
+            const dmg = 24 + w.act.power * 30;
             f.pw.hp = Math.max(0, f.pw.hp - dmg); f.pw.stun = 0.25 + w.act.power * 0.3;
             const dx = (f.x - p.x) / (d || 1), dz = (f.z - p.z) / (d || 1);
-            f.vx += dx * (4 + w.act.power * 7); f.vz += dz * (4 + w.act.power * 7);
-            this.fx.emit(f.x, 2.4, f.z, 14 + Math.round(w.act.power * 30), 4 + w.act.power * 3, 0xffffff);
+            f.vx += dx * (7 + w.act.power * 9); f.vz += dz * (7 + w.act.power * 9);
+            this.fx.emit(f.x, 2.4, f.z, 26 + Math.round(w.act.power * 40), 5 + w.act.power * 3, 0xffffff);
+            g.hitStop = 0.05 + w.act.power * 0.08; g.shake = Math.max(g.shake || 0, 0.15 + w.act.power * 0.3);
+            g.emit("b", { text: `-${Math.round(dmg)}`, d: 450, s: 1, c: p.team });
             g.emit("s", { n: "pillow" });
             p.st.goals += 1;
             if (f.anim) f.anim.play("head_hit", { speed: 1.3 });
@@ -103,7 +115,7 @@ export class Almohadas extends Mode {
         }
         if (w.act.t >= 0.62) w.act = null;
       }
-      p.stab = w.hp;
+      p.stab = (w.hp / 80) * 100;
     }
     // choques entre personas
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
@@ -156,7 +168,7 @@ export class Almohadas extends Mode {
     // la almohada en la mano derecha
     if (p.pillow) {
       p.pillow.visible = p.active;
-      if (p.hand) { p.hand.getWorldPosition(p.pillow.position); p.hand.getWorldQuaternion(p.pillow.quaternion); p.pillow.translateY(0.35); }
+      if (p.hand) { p.hand.getWorldPosition(p.pillow.position); p.hand.getWorldQuaternion(p.pillow.quaternion); }
       else p.pillow.position.set(p.x + Math.cos(p.heading) * 0.6, 1.6, p.z - Math.sin(p.heading) * 0.6);
     }
     return true;
@@ -165,8 +177,8 @@ export class Almohadas extends Mode {
   hud() {
     const L = this.g.local, w = L && L.pw;
     return {
-      info: `🛏️ DE PIE · ${this.g.tn[0]} ${this.alive(0)} · ${this.g.tn[1]} ${this.alive(1)}` + (w ? ` · AGUANTE ${Math.round(w.hp)}%` : ""),
-      stab: w ? w.hp : 100, ghost: w ? w.hp : 100, stabLabel: "AGUANTE",
+      info: `🛏️ DE PIE · ${this.g.tn[0]} ${this.alive(0)} · ${this.g.tn[1]} ${this.alive(1)}` + (w ? ` · AGUANTE ${Math.round((w.hp / 80) * 100)}%` : ""),
+      stab: w ? (w.hp / 80) * 100 : 100, ghost: w ? (w.hp / 80) * 100 : 100, stabLabel: "AGUANTE",
       btns: { act: "ALMOHADA", pass: null, boost: "ESQUIVAR", turbo: null, magnet: null, chaos: null, extra: null },
       boostCd: w ? w.dodgeCd : 0,
     };
@@ -186,7 +198,7 @@ export class Almohadas extends Mode {
         if (x[i + 3] && !w.down) p.anim.play("caida", { hold: true });
         if (!x[i + 3] && w.down) p.anim.stopShot();
       }
-      w.hp = x[i + 1]; w.act = x[i + 2] ? { t: 0, done: true } : null; w.down = !!x[i + 3]; w.dodge = x[i + 4] ? 0.2 : 0; p.stab = w.hp;
+      w.hp = x[i + 1]; w.act = x[i + 2] ? { t: 0, done: true } : null; w.down = !!x[i + 3]; w.dodge = x[i + 4] ? 0.2 : 0; p.stab = (w.hp / 80) * 100;
     }
   }
   dispose() { for (const p of this.g.players) { if (p.anim) p.anim.dispose(); if (p.pillow) this.g.scene.remove(p.pillow); } }

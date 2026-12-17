@@ -36,6 +36,11 @@ export class Beisbol extends Mode {
     // bate: rollo de papel
     const bat = new THREE.Group(); const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 1.25, 10), new THREE.MeshStandardMaterial({ color: 0xf5f0e1, roughness: 0.8 }));
     roll.rotation.z = Math.PI / 2; roll.position.x = 0.62; bat.add(roll); bat.castShadow = true; this.batM = bat; S.add(bat);
+    // aro que se cierra cuando la bola llega: batea cuando toque el plato
+    const ringM = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.05, 40), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+    ringM.rotation.x = -Math.PI / 2; ringM.position.set(H.x - 0.6, -0.24, 0); S.add(ringM); this.timeRing = ringM;
+    const core = new THREE.Mesh(new THREE.CircleGeometry(0.5, 30), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.35, depthWrite: false }));
+    core.rotation.x = -Math.PI / 2; core.position.set(H.x - 0.6, -0.245, 0); S.add(core); this.timeCore = core;
     this.runM = BASES.map(() => { const c = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 10), new THREE.MeshStandardMaterial({ color: 0xffd166 })); c.visible = false; S.add(c); return c; });
   }
   reset() {
@@ -75,7 +80,9 @@ export class Beisbol extends Mode {
   pitch(pw, aimZ) {
     const g = this.g;
     this.state = "flight"; this.swung = false; this.swingT = 0;
-    const speed = 15 + pw * 13;
+    // más lento contra personas (y según la dificultad) para que se pueda batear
+    const human = this.batter && this.batter.human, diff = this.g.diff;
+    const speed = human ? (9 + pw * 7) * (diff === "facil" ? 0.85 : diff === "dificil" ? 1.15 : 1) : 13 + pw * 11;
     this.ball.set(MOUND.x - 0.6, 1.3, 0);
     const tx = H.x - 0.6, tz = aimZ * 0.6, dx = tx - this.ball.x, dz = tz - this.ball.z, d = Math.hypot(dx, dz), T = d / speed;
     this.vel.set(dx / T, (1.0 - 1.3) / T + 0.5 * 3 * T, dz / T);
@@ -83,18 +90,19 @@ export class Beisbol extends Mode {
     g.emit("s", { n: "swoosh" });
     if (this.batter && !this.batter.human) {
       const sk = this.skill();
-      this.botSwingAt = Math.random() < 0.1 ? 99 : T - 0.1 + (Math.random() - 0.5) * 0.26 / sk;
+      this.botSwingAt = Math.random() < 0.1 ? 99 : T - 0.06 + (Math.random() - 0.5) * 0.3 / sk;
     }
   }
   swing(p) {
     const g = this.g;
     this.swingT = 0.32; this.swung = true;
     g.emit("s", { n: "swoosh" });
-    // el bate llega a la zona 0.08 s después
-    const t = 0.08;
-    const bx = this.ball.x + this.vel.x * t, e = bx - (H.x - 0.6);
-    if (Math.abs(e) > 0.9 || this.ball.x < H.x - 1.2) return;
-    const q = 1 - Math.abs(e) / 0.9;
+    // se compara el momento del swing con el momento en que la bola llega al plato
+    // (ventana de ±0.2 s; perfecto en el centro)
+    const err = (this.pitchT + 0.06) - this.arrive, W = p.human ? 0.21 : 0.17;
+    if (Math.abs(err) > W) return;
+    const q = 1 - Math.abs(err) / W, e = -err * 4;
+    this.lastQ = q;
     const aim = this.axes(p).az * -0.35;
     let vAng = q > 0.35 ? (12 + q * 22 + (Math.random() - 0.5) * 12) : (Math.random() < 0.5 ? -4 + Math.random() * 8 : 50 + Math.random() * 20);
     vAng *= Math.PI / 180;
@@ -104,7 +112,8 @@ export class Beisbol extends Mode {
     this.ball.set(H.x + 0.3, 1.0, this.ball.z * 0.5);
     this.state = "play"; this.bounced = false; this.playT = 0;
     g.emit("s", { n: "bat" });
-    if (q > 0.85) { g.emit("b", { text: "💥 ¡BATAZO!", d: 800, s: 1 }); g.shake = 0.3; }
+    if (q > 0.8) { g.emit("b", { text: "💥 ¡BATAZO PERFECTO!", d: 800, s: 1 }); g.shake = 0.3; }
+    else if (p.human) g.emit("b", { text: err < 0 ? "⚾ ¡Un poco temprano!" : "⚾ ¡Un poco tarde!", d: 700, s: 1 });
   }
   physics(dt) {
     const g = this.g;
@@ -121,7 +130,7 @@ export class Beisbol extends Mode {
       this.vel.y -= 3 * dt;
       this.ball.addScaledVector(this.vel, dt);
       if (this.batter && !this.batter.human && !this.swung && this.pitchT >= this.botSwingAt) this.swing(this.batter);
-      if (this.state === "flight" && this.ball.x < H.x - 1.6) this.strike(this.swung ? "¡ABANICÓ!" : "¡STRIKE!");
+      if (this.state === "flight" && this.pitchT > this.arrive + 0.3) this.strike(this.swung ? "¡ABANICÓ!" : "¡STRIKE!");
       return;
     }
     if (this.state === "play") {
@@ -244,6 +253,14 @@ export class Beisbol extends Mode {
     const b = this.ball;
     this.ballM.position.copy(b); this.ballM.visible = this.state !== "pitch" || true;
     this.shadow.position.set(b.x, -0.26, b.z); this.shadow.scale.setScalar(clamp(1.4 - b.y * 0.08, 0.5, 1.4));
+    const show = this.state === "flight" && this.batter && this.batter.isLocal;
+    this.timeRing.visible = this.timeCore.visible = !!show;
+    if (show) {
+      const left = Math.max(0, this.arrive - this.pitchT);
+      const k = 0.5 + left * 3.2;
+      this.timeRing.scale.setScalar(k);
+      this.timeRing.material.color.setHex(left < 0.2 ? 0x22c55e : 0xffd166);
+    }
     const bt = this.batter;
     if (bt && bt.v) {
       this.batM.visible = true;
@@ -275,12 +292,12 @@ export class Beisbol extends Mode {
   }
   snap() {
     return [["pitch", "flight", "play", "dead"].indexOf(this.state), this.inning, this.half, this.outs, this.strikes, (this.bases[0] ? 1 : 0) | (this.bases[1] ? 2 : 0) | (this.bases[2] ? 4 : 0),
-      r2(this.ball.x), r2(this.ball.y), r2(this.ball.z), this.batter ? this.batter.idx : -1, this.pitcher ? this.pitcher.idx : -1, Math.round(this.swingT * 100), this.bounced ? 1 : 0];
+      r2(this.ball.x), r2(this.ball.y), r2(this.ball.z), this.batter ? this.batter.idx : -1, this.pitcher ? this.pitcher.idx : -1, Math.round(this.swingT * 100), this.bounced ? 1 : 0, r2(this.pitchT || 0), r2(this.arrive || 0)];
   }
   apply(x) {
     if (!Array.isArray(x)) return;
     this.state = ["pitch", "flight", "play", "dead"][x[0]]; this.inning = x[1]; this.half = x[2]; this.outs = x[3]; this.strikes = x[4];
     this.bases = [!!(x[5] & 1), !!(x[5] & 2), !!(x[5] & 4)];
-    this.ball.set(x[6], x[7], x[8]); this.batter = this.g.players[x[9]] || null; this.pitcher = this.g.players[x[10]] || null; this.swingT = x[11] / 100; this.bounced = !!x[12];
+    this.ball.set(x[6], x[7], x[8]); this.batter = this.g.players[x[9]] || null; this.pitcher = this.g.players[x[10]] || null; this.swingT = x[11] / 100; this.bounced = !!x[12]; this.pitchT = x[13] || 0; this.arrive = x[14] || 0;
   }
 }

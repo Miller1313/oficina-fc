@@ -88,7 +88,7 @@ export class Boxeo extends Mode {
     const g = this.g, b = p.bx;
     if (!b || this.over) return;
     if (b.state === "down") { // levantarse: aporrear el botón
-      if (p.human) b.rec = Math.min(100, b.rec + 11 / Math.sqrt(Math.max(1, b.downsTot)));
+      if (p.human) b.rec = Math.min(100, b.rec + 12 / Math.sqrt(Math.max(1, b.downsTot)));
       return;
     }
     if (g.phase !== "PLAYING" || b.state !== "fight" || this.count) return;
@@ -108,13 +108,22 @@ export class Boxeo extends Mode {
     }
     const type = KINDS[kind]; if (!type) return;
     if (b.act || b.stun > 0) return;
-    const P = PUNCH[type];
+    const P = this.timing(p, type);
     if (b.stam < P.stam * 0.5) { if (p.isLocal) g.hud.mini("😮‍💨 SIN ENERGÍA", 600); return; }
     b.block = false;
     b.stam = Math.max(0, b.stam - P.stam);
-    b.act = { type, t: 0, done: false };
-    if (p.anim) p.anim.play(P.anim, { speed: (p.anim.pick(P.anim) ? p.anim.pick(P.anim).duration : P.dur) / P.dur });
+    b.act = { type, t: 0, done: false, P };
+    if (p.anim) p.anim.play(P.anim, { speed: P.speed, fade: 0.06 });
     g.emit("s", { n: "swoosh" });
+  }
+  // duración real del golpe: la de su animación a 1.35x (con límites para que no sea lento)
+  timing(p, type) {
+    const P = PUNCH[type];
+    const clip = p.anim && p.anim.pick(P.anim);
+    if (!clip) return P;
+    const speed = clamp(clip.duration / (P.dur * 1.15), 1.0, 2.2);
+    const dur = clip.duration / speed;
+    return { ...P, dur, hit: dur * (P.hit / P.dur), speed };
   }
   land(p, f, P) {
     const g = this.g, b = p.bx, fb = f.bx;
@@ -124,7 +133,7 @@ export class Boxeo extends Mode {
     if (d > P.range || ang > 0.65) return; // al aire
     let dmg = P.dmg * (0.55 + 0.45 * b.stam / 100) * (0.9 + Math.random() * 0.2);
     let counter = false, power = false, blocked = false;
-    if (fb.act && !fb.act.done && fb.act.t < PUNCH[fb.act.type].hit) { dmg *= 1.3; counter = true; }
+    if (fb.act && !fb.act.done && fb.act.t < (fb.act.P || PUNCH[fb.act.type]).hit) { dmg *= 1.3; counter = true; }
     if (b.power > 0) { dmg *= 1.8; power = true; b.power = 0; }
     const facing = Math.abs(angDiff(Math.atan2(p.x - f.x, p.z - f.z), f.heading)) < 0.9;
     if (fb.block && facing) {
@@ -149,6 +158,7 @@ export class Boxeo extends Mode {
       if (f.anim) f.anim.play(P.part === "body" || (P.anim === "gancho" && Math.random() < 0.3) ? "hit_to_body" : "head_hit", { speed: 1.25 });
       if (counter) g.emit("b", { text: "⚡ ¡CONTRAGOLPE!", d: 700, s: 1, c: p.team });
       if (power || dmg > 15) g.shake = Math.max(g.shake || 0, 0.35);
+      if (dmg >= 9) g.hitStop = power ? 0.12 : 0.06;
       if (f.isLocal) g.hud.hitShake();
     }
     if (fb.hp <= 0) this.knockdown(f, p);
@@ -181,14 +191,14 @@ export class Boxeo extends Mode {
     this.over = true; this.count = null;
     l.bx.state = "ko"; w.bx.state = "win";
     if (l.anim) l.anim.play("knocked", { hold: true });
+    this.finale = { w, l, t: 0, ko: true };
     // el ganador queda arriba en las tarjetas
     const wt = w.team;
     if (wt === 0) g.blue = Math.max(g.blue, g.red) + 10; else g.red = Math.max(g.red, g.blue) + 10;
     g.emit("b", { text: `🥊 ${text}\nGANA ${w.name}`, d: 2600, c: wt });
     g.emit("s", { n: "bell" });
     g.narrate("end", { team: g.tn[wt], b: g.blue, r: g.red }, 2);
-    setTimeout(() => { if (w.anim) w.anim.loop("victory"); }, 1200);
-    this.endT = 4.2;
+    this.endT = 8.5;
   }
   endRound() {
     const g = this.g, [a, c] = [this.fighters().find((p) => p.team === 0), this.fighters().find((p) => p.team === 1)];
@@ -205,8 +215,8 @@ export class Boxeo extends Mode {
       this.over = true;
       const w = g.blue > g.red ? a : g.red > g.blue ? c : null;
       g.emit("b", { text: w ? `📋 DECISIÓN DE LOS JUECES\n${g.blue} - ${g.red} · GANA ${w.name}` : `📋 DECISIÓN: EMPATE ${g.blue} - ${g.red}`, d: 3000 });
-      if (w) { w.bx.state = "win"; if (w.anim) w.anim.loop("victory"); const l = w === a ? c : a; l.bx.state = "lose"; if (l.anim) l.anim.play("defeat", { hold: true }); }
-      this.endT = 4;
+      if (w) { const l = w === a ? c : a; w.bx.state = "win"; l.bx.state = "lose"; this.finale = { w, l, t: 1.2, ko: false }; }
+      this.endT = w ? 7.5 : 4;
       return;
     }
     g.emit("b", { text: `🔔 FIN DEL ROUND ${this.round}\nJueces: ${sa}-${sc} · Total ${g.blue}-${g.red}`, d: 2600 });
@@ -217,14 +227,29 @@ export class Boxeo extends Mode {
   clock(dt) {
     const g = this.g;
     if (g.phase === "COUNT") return false; // la cuenta inicial la maneja el motor
-    if (this.endT > 0) { this.endT -= dt; if (this.endT <= 0) g.endMatch(); return true; }
+    if (this.endT > 0) {
+      this.endT -= dt;
+      const F = this.finale;
+      if (F) {
+        F.t += dt;
+        // a los 1.5 s el ganador celebra; el que perdió (tras quedar en la lona si fue nocaut) hace la de derrota
+        if (F.t >= 1.5 && !F.win) { F.win = true; if (F.w.anim) F.w.anim.loop("victory"); if (!F.ko && F.l.anim) F.l.anim.play("defeat", { hold: true }); }
+        if (F.ko && F.t >= 3.6 && !F.lose) { F.lose = true; F.l.bx.state = "lose"; if (F.l.anim) F.l.anim.play("defeat", { hold: true }); }
+      }
+      if (this.endT <= 0) g.endMatch();
+      return true;
+    }
     if (this.over) return true;
     if (this.rest > 0) { this.rest -= dt; if (this.rest <= 0) { g.resetPositions(); } return true; }
     if (g.phase !== "PLAYING") return true;
     if (this.count) {
       const C = this.count, f = C.who, fb = f.bx;
       C.t += dt;
-      if (f.human) { fb.rec = Math.max(0, fb.rec - 8 * dt); if (fb.rec >= 100) C.getUpAt = Math.min(C.getUpAt, C.n + 1); }
+      if (f.human) {
+        fb.rec = Math.max(0, fb.rec - 6 * dt);
+        // con la barra llena se levanta en ese momento (antes del 10)
+        if (fb.rec >= 100 && C.n >= 1 && C.n < 10) { this.getUp(f); return true; }
+      }
       if (C.t >= 0.85) {
         C.t = 0; C.n++;
         g.emit("b", { text: `${C.n}`, d: 700 }); g.emit("s", { n: "click" });
@@ -248,7 +273,7 @@ export class Boxeo extends Mode {
       if (!b.act) b.stam = Math.min(100, b.stam + (b.block ? 5 : 11) * dt);
       if (b.state === "getup") { this.getupT -= dt; if (this.getupT <= 0) b.state = "fight"; }
       if (b.act) {
-        const P = PUNCH[b.act.type];
+        const P = b.act.P || PUNCH[b.act.type];
         b.act.t += dt;
         if (!b.act.done && b.act.t >= P.hit) { b.act.done = true; const f = this.foe(p); if (f) this.land(p, f, P); }
         if (b.act.t >= P.dur) b.act = null;
@@ -286,6 +311,7 @@ export class Boxeo extends Mode {
     if (b.cdDem <= 0 && fb.hp < 55 && Math.random() < 0.01) this.input(p, "extra");
     // bloquear cuando el rival prepara un golpe
     const threat = fb.act && !fb.act.done && d < 2.2;
+    // los bots también responden más rápido según la dificultad
     if (threat && !b.act && !b.block && Math.random() < 0.08 * sk) this.input(p, "boost");
     if (b.block && (!threat || Math.random() < 0.02)) this.input(p, "boost");
     // golpear
@@ -323,6 +349,11 @@ export class Boxeo extends Mode {
   camera(dt) {
     const F = this.fighters();
     if (F.length < 2) return false;
+    if (this.finale && this.finale.t > 1.2) {
+      const { w, l } = this.finale, mx = (w.x + l.x) / 2, mz = (w.z + l.z) / 2, a = this.g.time * 0.25;
+      this.camTo(mx + Math.sin(a) * 6.5, 3.2, mz + Math.cos(a) * 6.5, mx, 1.5, mz, dt, 2);
+      return true;
+    }
     const mx = (F[0].x + F[1].x) / 2, mz = (F[0].z + F[1].z) / 2;
     let ax = F[1].x - F[0].x, az = F[1].z - F[0].z; const sep = Math.hypot(ax, az) || 1; ax /= sep; az /= sep;
     // cámara de transmisión: siempre de lado a la pelea (sin cambiar de lado de golpe)

@@ -53,6 +53,8 @@ export class Curling extends Mode {
       const grill = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.35, Math.min(w, d) * 0.35, 0.05, 20), new THREE.MeshStandardMaterial({ color: 0x3a3f44 }));
       grill.position.set(0, 0.62, 0); ac.add(grill);
     }
+    this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }));
+    this.aimLine.rotation.x = -Math.PI / 2; this.aimLine.renderOrder = 15; S.add(this.aimLine);
     // borde de la orilla
     this.box(0.3, 0.1, HALFW * 2, 0xffbe0b, EDGE - 0.15, -0.23, 0, S);
   }
@@ -166,29 +168,51 @@ export class Curling extends Mode {
     if (this.endT > 0) { this.endT -= dt; if (this.endT <= 0) this.g.endMatch(); return true; }
     return this.g.phase === "PLAYING";
   }
+  // ¿el camino de la silla (ancho de la silla) entre dos puntos choca con algún obstáculo?
+  pathClear(x0, z0, x1, z1, skip = null) {
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, x = lerp(x0, x1, t), z = lerp(z0, z1, t);
+      if (OBST.some(([ox, oz, w, d]) => Math.abs(x - ox) < w / 2 + R + 0.15 && Math.abs(z - oz) < d / 2 + R + 0.15)) return false;
+      if (this.queue.some((q) => q !== skip && q !== this.cur && q.thrown && !q.out && Math.hypot(q.x - x, q.z - z) < R * 2 && t < 0.97)) return false;
+    }
+    return true;
+  }
   botAim(dt) {
     const p = this.cur, sk = this.skill();
     if (!this.plan) {
       const foes = this.queue.filter((q) => q.thrown && !q.out && q.team !== p.team);
       const mine = this.queue.filter((q) => q.thrown && !q.out && q.team === p.team);
       const fb = foes.sort((a, b) => b.x - a.x)[0], mb = Math.max(-Infinity, ...mine.map((q) => q.x));
-      let tx, tz, extra = 0;
-      if (fb && fb.x > mb && fb.x > EDGE - 5 && Math.random() < 0.65) { tx = fb.x; tz = fb.z; extra = 4 + Math.random() * 2; }   // sacar al rival
-      else {
-        tx = EDGE - 0.7 - Math.random() * 1.6 * (1.4 - sk);
-        // carril libre de obstáculos
-        const lanes = [-4.5, -2.5, -1, 0.8, 2.2, 4.8].sort(() => Math.random() - 0.5);
-        tz = lanes.find((z) => !OBST.some(([x, oz, w, d]) => Math.abs(z - oz) < d / 2 + R + 0.2)) ?? 0;
+      const lanes = []; for (let z = -HALFW + R + 0.3; z <= HALFW - R - 0.3; z += 0.35) lanes.push(z);
+      let plan = null;
+      // 1) sacar al rival si va ganando cerca de la orilla y hay camino
+      if (fb && fb.x > mb && fb.x > EDGE - 6 && Math.random() < 0.7 * sk + 0.15) {
+        const cand = lanes.map((z) => ({ z, ang: Math.atan2(fb.x - X0, fb.z - z) })).filter((c) => Math.abs(c.ang - Math.PI / 2) < 0.42 && this.pathClear(X0, c.z, fb.x, fb.z, fb)).sort((a, b) => Math.abs(a.z - fb.z) - Math.abs(b.z - fb.z));
+        if (cand.length) { const c = cand[0], d = Math.hypot(fb.x - X0, fb.z - c.z); plan = { z: c.z, ang: c.ang, need: Math.sqrt(2 * MU * d) + 4.5 + Math.random() * 1.5 }; }
       }
-      const d = Math.hypot(tx - X0, tz), need = Math.sqrt(2 * MU * d) + extra;
-      this.plan = { ang: Math.atan2(tx - X0, tz), pw: clamp((need - 6) / 13 * (1 + (Math.random() - 0.5) * 0.08 / sk), 0.05, 1), wait: 1.2 + Math.random() };
+      // 2) si no, quedar cerca de la orilla por un carril recto libre
+      if (!plan) {
+        const tx = EDGE - 0.6 - Math.random() * 1.6 * (1.35 - sk);
+        const free = lanes.filter((z) => this.pathClear(X0, z, tx, z));
+        const z = free.length ? free[Math.floor(Math.random() * free.length)] : 0;
+        plan = { z, ang: Math.PI / 2, need: Math.sqrt(2 * MU * (tx - X0)) };
+      }
+      plan.pw = clamp((plan.need - 6) / 13 * (1 + (Math.random() - 0.5) * 0.08 / sk), 0.05, 1);
+      plan.wait = 1.4 + Math.random();
+      this.plan = plan;
     }
-    p.heading += clamp(this.plan.ang - p.heading, -dt, dt);
-    this.plan.wait -= dt;
-    if (this.plan.wait <= 0 && Math.abs(this.plan.ang - p.heading) < 0.01) this.launch(p, this.plan.pw);
+    const P = this.plan;
+    p.z += clamp(P.z - p.z, -dt * 4, dt * 4); p.cz = p.z;
+    p.heading += clamp(P.ang - p.heading, -dt, dt);
+    P.wait -= dt;
+    if (P.wait <= 0 && Math.abs(P.ang - p.heading) < 0.01 && Math.abs(P.z - p.z) < 0.05) this.launch(p, P.pw);
   }
   move(p, ax, az, dt) {
-    if (p === this.cur && this.state === "aim" && p.human) p.heading = clamp(p.heading - ax * dt * 0.9, Math.PI / 2 - 0.45, Math.PI / 2 + 0.45);
+    if (p === this.cur && this.state === "aim" && p.human) {
+      p.z = clamp(p.z + ax * dt * 4, -HALFW + R, HALFW - R); p.cz = p.z;
+      p.heading = clamp(p.heading + az * dt * 0.7, Math.PI / 2 - 0.45, Math.PI / 2 + 0.45);
+    }
     return true;
   }
   drawPost(p, dt) {
@@ -196,7 +220,17 @@ export class Curling extends Mode {
     v.chair.position.y = p.fy || 0; v.root.position.y = p.fy || 0;
     if (p.falling) { v.chair.rotation.z = -1.2; v.root.rotation.z = -0.8; } else v.root.rotation.z = 0;
   }
-  draw() {}
+  draw() {
+    const p = this.cur, show = p && p.isLocal && this.state === "aim";
+    this.aimLine.visible = !!show;
+    if (show) {
+      const ch = this.g.charge ? clamp((this.g.time - this.g.charge.t0) / 0.95, 0, 1) : 0.35;
+      const sp = 6 + ch * 13, L = Math.min(40, (sp * sp) / (2 * MU));
+      this.aimLine.scale.y = L;
+      this.aimLine.position.set(p.x + Math.sin(p.heading) * L / 2, -0.2, p.z + Math.cos(p.heading) * L / 2);
+      this.aimLine.rotation.z = p.heading;
+    }
+  }
   camera(dt) {
     const p = this.cur;
     if (this.state === "aim" && p) { this.camTo(X0 - 7, 4.8, p.z, X0 + 12, 0, p.z * 0.5, dt, 3); return true; }
@@ -213,7 +247,7 @@ export class Curling extends Mode {
     const st = this.queue.filter((p) => p.thrown && !p.out);
     const best = [0, 1].map((t) => { const b = st.filter((p) => p.team === t).sort((a, b) => b.x - a.x)[0]; return b ? (EDGE - b.x).toFixed(1) + " m" : "—"; });
     return {
-      info: `🥌 MANO ${this.end}/${this.ends} · A LA ORILLA: ${this.g.tn[0]} ${best[0]} · ${this.g.tn[1]} ${best[1]}` + (this.cur ? ` · LANZA ${this.cur.name}${mine ? ` (${Math.ceil(this.timer)}s)` : ""}` : ""),
+      info: (mine ? "↔ mover · ↕ apuntar · mantén LANZAR · " : "") + `🥌 MANO ${this.end}/${this.ends} · A LA ORILLA: ${this.g.tn[0]} ${best[0]} · ${this.g.tn[1]} ${best[1]}` + (this.cur ? ` · LANZA ${this.cur.name}${mine ? ` (${Math.ceil(this.timer)}s)` : ""}` : ""),
       clock: `MANO ${this.end}`, stage: "CURLING EN LA AZOTEA",
       btns: { act: mine ? "LANZAR" : null, pass: null, boost: null, turbo: null, magnet: null, chaos: null, extra: null }, hideStab: true,
     };

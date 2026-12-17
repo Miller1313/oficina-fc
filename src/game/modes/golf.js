@@ -15,7 +15,7 @@ const HOLES = [
 ];
 
 export class Golf extends Mode {
-  constructor(g) { super(g); this.hole = 0; this.turn = 0; this.state = "aim"; this.holeObjs = []; this.fanA = 0; this.balls = {}; this.timer = 25; this.holePts = [0, 0]; }
+  constructor(g) { super(g); this.hideTags = true; this.hole = 0; this.turn = 0; this.state = "aim"; this.holeObjs = []; this.fanA = 0; this.balls = {}; this.timer = 25; this.holePts = [0, 0]; }
   build() {
     const S = this.g.scene;
     this.cupM = new THREE.Group();
@@ -28,8 +28,15 @@ export class Golf extends Mode {
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshStandardMaterial({ color: 0xe63946, side: THREE.DoubleSide }));
     flag.position.set(0.4, 2.05, 0); this.cupM.add(flag); this.flag = flag;
     S.add(this.cupM);
-    this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 1), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.8, depthWrite: false }));
-    this.aimLine.rotation.x = -Math.PI / 2; this.aimLine.position.y = -0.25; S.add(this.aimLine);
+    // guía de tiro: se dibuja por encima de todo (el muñeco no la tapa), con flecha y el punto donde se detendría
+    const top = { transparent: true, depthWrite: false, depthTest: false };
+    this.aimLine = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1), new THREE.MeshBasicMaterial({ color: 0xffd166, opacity: 0.9, ...top }));
+    this.aimLine.rotation.x = -Math.PI / 2; this.aimLine.renderOrder = 30; S.add(this.aimLine);
+    const tri = new THREE.Shape(); tri.moveTo(0, 0.45); tri.lineTo(-0.3, 0); tri.lineTo(0.3, 0); tri.closePath();
+    this.aimHead = new THREE.Mesh(new THREE.ShapeGeometry(tri), new THREE.MeshBasicMaterial({ color: 0xffd166, opacity: 0.95, ...top }));
+    this.aimHead.renderOrder = 30; S.add(this.aimHead);
+    this.aimStop = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.9, ...top }));
+    this.aimStop.rotation.x = -Math.PI / 2; this.aimStop.renderOrder = 30; S.add(this.aimStop);
     this.loadHole(0);
   }
   loadHole(i) {
@@ -217,7 +224,8 @@ export class Golf extends Mode {
     // el que juega va detrás de su bola; los demás miran desde un lado
     const b = this.ballOf(p);
     const O = this.order();
-    if (p === this.cur && this.state !== "roll") { p.x = lerp(p.x, b.x - Math.sin(p.heading) * 1.15, Math.min(1, dt * 8)); p.z = lerp(p.z, b.z - Math.cos(p.heading) * 1.15, Math.min(1, dt * 8)); }
+    // el que juega se pone al lado de la bola (no delante de la cámara)
+    if (p === this.cur && this.state !== "roll") { const sx = Math.sin(p.heading), sz = Math.cos(p.heading); p.x = lerp(p.x, b.x - sz * 1.3 - sx * 0.3, Math.min(1, dt * 8)); p.z = lerp(p.z, b.z + sx * 1.3 - sz * 0.3, Math.min(1, dt * 8)); }
     else if (p !== this.cur) { const k = O.indexOf(p); p.x = lerp(p.x, -13 + k * 4.2, Math.min(1, dt * 3)); p.z = lerp(p.z, p.team === 0 ? -8.4 : 8.4, Math.min(1, dt * 3)); }
     p.cx = p.x; p.cz = p.z; p.vx = p.vz = 0;
     return true;
@@ -228,19 +236,26 @@ export class Golf extends Mode {
     this.flag.rotation.y = Math.sin(this.g.time * 3) * 0.3;
     // línea de tiro (solo para quien juega en este teléfono)
     const p = this.cur, show = p && p.isLocal && this.state === "aim";
-    this.aimLine.visible = !!show;
+    this.aimLine.visible = this.aimHead.visible = this.aimStop.visible = !!show;
     if (show) {
-      const b = this.ballOf(p), L = 1.5 + (this.g.charge ? clamp((this.g.time - this.g.charge.t0) / 0.95, 0, 1) * 7 : 1.5);
+      const b = this.ballOf(p), sx = Math.sin(p.heading), sz = Math.cos(p.heading);
+      const ch = this.g.charge ? clamp((this.g.time - this.g.charge.t0 - 0.1) / 0.85, 0, 1) : 0;
+      const sp = 1.8 + Math.max(ch, 0.05) * 15, stop = (sp * sp) / (2 * FR);      // hasta dónde llegaría en línea recta
+      const L = Math.min(stop, 9);
       this.aimLine.scale.y = L;
-      this.aimLine.position.set(b.x + Math.sin(p.heading) * L / 2, -0.25, b.z + Math.cos(p.heading) * L / 2);
+      this.aimLine.position.set(b.x + sx * L / 2, 0.02, b.z + sz * L / 2);
       this.aimLine.rotation.z = p.heading;
+      this.aimHead.position.set(b.x + sx * L, 0.03, b.z + sz * L);
+      this.aimHead.rotation.set(-Math.PI / 2, 0, p.heading + Math.PI);
+      this.aimStop.visible = ch > 0;
+      this.aimStop.position.set(clamp(b.x + sx * stop, -16.3, 16.3), 0.02, clamp(b.z + sz * stop, -8.9, 8.9));
     }
   }
   camera(dt) {
     const p = this.cur; if (!p) return false;
     const b = this.ballOf(p);
     if (this.state === "roll" || this.state === "wait") this.camTo(b.x - Math.sin(p.heading) * 6, 6.5, b.z - Math.cos(p.heading) * 6 + 2, b.x, 0, b.z, dt, 2.5);
-    else this.camTo(b.x - Math.sin(p.heading) * 6.5, 4.2, b.z - Math.cos(p.heading) * 6.5, b.x + Math.sin(p.heading) * 6, 0, b.z + Math.cos(p.heading) * 6, dt, 3);
+    else this.camTo(b.x - Math.sin(p.heading) * 5.5, 7.5, b.z - Math.cos(p.heading) * 5.5, b.x + Math.sin(p.heading) * 5, 0, b.z + Math.cos(p.heading) * 5, dt, 3);
     return true;
   }
   hud() {
