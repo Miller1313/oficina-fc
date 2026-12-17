@@ -76,7 +76,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Oficina FC v1.0.${{ github.run_number }}
+          name: Caos Corporativo v1.0.${{ github.run_number }}
           body: |
             APK lista para instalar en Android. Descarga **OficinaFC.apk** desde el teléfono.
             También puedes jugar en el navegador: https://miller1313.github.io/oficina-fc/

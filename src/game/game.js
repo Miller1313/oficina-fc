@@ -36,7 +36,7 @@ function pinLayout(t) {
   return out;
 }
 const PH = {
-  start: ["¡Arranca el partido! Que empiece el caos corporativo.", "¡Bienvenidos a Oficina FC! Hoy se juega {sport} y las sillas están calientes.", "¡Pita el árbitro! Nadie trabaja hoy, todos a jugar."],
+  start: ["¡Arranca el partido! Que empiece el caos corporativo.", "¡Bienvenidos a Caos Corporativo! Hoy se juega {sport} y las sillas están calientes.", "¡Pita el árbitro! Nadie trabaja hoy, todos a jugar."],
   goal: ["¡GOOOOL de {name}! ¡Qué golazo, mi pana!", "¡Adentro! {name} la clavó en el ángulo.", "¡Gol, gol, gol! {name} no perdona.", "¡Lo hizo {name}! Golazo para el {team}."],
   goalAnon: ["¡Gol del {team}!", "¡Adentro! Punto para el {team}."],
   own: ["¡Autogol! Eso va directo a recursos humanos.", "¡Ay no! Se la metieron en su propio arco."],

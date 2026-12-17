@@ -1,4 +1,4 @@
-// Configuración de Firebase (mismo proyecto que ya usas en Cocotazo: las salas de Oficina FC
+// Configuración de Firebase (mismo proyecto que ya usas en Cocotazo: las salas de Caos Corporativo
 // usan códigos de 6 letras y la marca app:"oficinafc", así que no chocan con las de Cocotazo).
 export const firebaseConfig = {
   apiKey: "AIzaSyAsM0IkAWTQzNa5pEKbFqCAIIDJS0GOFrQ",
@@ -20,4 +20,4 @@ export const iceServers = [
 // Dirección de la versión web (GitHub Pages) que se manda en las invitaciones
 export const WEB_URL = "https://miller1313.github.io/oficina-fc/";
 export const APK_URL = "https://github.com/Miller1313/oficina-fc/releases/latest";
-export const APP_NAME = "Oficina FC";
+export const APP_NAME = "Caos Corporativo";

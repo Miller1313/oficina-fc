@@ -687,10 +687,10 @@ async function startOnline(r) {
 async function invite() {
   const code = room.code; if (!code) return;
   const link = `${WEB_URL}?sala=${code}`;
-  const text = `¡Ven a jugar Oficina FC conmigo! ⚽🏀🏒🏐 en sillas de oficina\n\nCódigo de sala: ${code}\n\nJuega desde el navegador: ${link}\nO instala la app Android: ${APK_URL}`;
+  const text = `¡Ven a jugar Caos Corporativo conmigo! ⚽🏀🏒🏐 en sillas de oficina\n\nCódigo de sala: ${code}\n\nJuega desde el navegador: ${link}\nO instala la app Android: ${APK_URL}`;
   try {
-    if (Capacitor.isNativePlatform()) { await Share.share({ title: "Oficina FC", text, dialogTitle: "Invitar a Oficina FC" }); return; }
-    if (navigator.share) { await navigator.share({ title: "Oficina FC", text }); return; }
+    if (Capacitor.isNativePlatform()) { await Share.share({ title: "Caos Corporativo", text, dialogTitle: "Invitar a Caos Corporativo" }); return; }
+    if (navigator.share) { await navigator.share({ title: "Caos Corporativo", text }); return; }
   } catch (e) { if (e && e.name === "AbortError") return; }
   copy(text);
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
@@ -1157,7 +1157,7 @@ $("#btnBackupPaste").addEventListener("click", async () => {
   try { txt = await navigator.clipboard.readText(); } catch {}
   if (!txt || !txt.startsWith("OFC1:")) txt = prompt("Pega aquí tu código de respaldo") || "";
   txt = txt.trim();
-  if (!txt.startsWith("OFC1:")) return toast("Ese no es un código de respaldo de Oficina FC");
+  if (!txt.startsWith("OFC1:")) return toast("Ese no es un código de respaldo de Caos Corporativo");
   try {
     const d = JSON.parse(decodeURIComponent(escape(atob(txt.slice(5)))));
     if (!confirm(`¿Reemplazar tu progreso por el del respaldo? (💵 ${d.coins})`)) return;

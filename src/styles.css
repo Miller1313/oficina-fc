@@ -660,3 +660,5 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
 .cat-foot .combo b{color:#fff}
 .cat-foot .cta{flex:0 0 auto;min-width:46%;padding:12px 14px}
 @media (orientation:portrait){.shop2{grid-template-columns:1fr;grid-template-rows:46% 1fr}}
+.brand .b2.big{font-size:clamp(24px,8vh,34px);letter-spacing:.02em;line-height:.95}
+.brand .b1.sub{font-size:clamp(8px,2.4vh,10.5px);letter-spacing:.32em;margin-top:2px}

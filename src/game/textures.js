@@ -118,7 +118,7 @@ export function makeCourtTexture(sport) {
   ctx.fillStyle = "#ffffff";
   ctx.font = "900 34px Arial";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText("OFICINA FC", 0, 0);
+  ctx.fillText("CAOS CORPORATIVO", 0, 0);
   ctx.restore();
   return toTex(c);
 }
