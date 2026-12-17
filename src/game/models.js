@@ -463,3 +463,99 @@ export function buildVolleyNet(parent) {
   g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.7 })));
   return g;
 }
+
+// ---------- accesorios (tamaño 1 = radio de la cabeza; mirando a +z) ----------
+export const ACCESSORIES = [
+  { id: "gorra", slot: "cabeza", name: "Gorra", price: 800, icon: "🧢", desc: "Gorra deportiva con visera" },
+  { id: "casco", slot: "cabeza", name: "Casco de Obra", price: 1200, icon: "⛑️", desc: "Seguridad industrial ante todo" },
+  { id: "audifonos", slot: "cabeza", name: "Audífonos", price: 1500, icon: "🎧", desc: "Para no oír al jefe" },
+  { id: "vaquero", slot: "cabeza", name: "Sombrero Vaquero", price: 2200, icon: "🤠", desc: "El sheriff de la oficina" },
+  { id: "corona", slot: "cabeza", name: "Corona", price: 5000, icon: "👑", desc: "El rey del departamento" },
+  { id: "lentes", slot: "cara", name: "Lentes de Sol", price: 900, icon: "🕶️", desc: "Demasiado cool para trabajar" },
+  { id: "nerd", slot: "cara", name: "Lentes de Contador", price: 700, icon: "🤓", desc: "Revisa cada número" },
+  { id: "bigote", slot: "cara", name: "Bigote", price: 1100, icon: "🥸", desc: "Bigote de gerente de los 80" },
+  { id: "corbata", slot: "cuello", name: "Corbata Roja", price: 600, icon: "👔", desc: "Para el lunes de reuniones" },
+  { id: "corbatin", slot: "cuello", name: "Corbatín", price: 900, icon: "🎀", desc: "Elegante hasta en la cancha" },
+  { id: "medalla", slot: "cuello", name: "Medalla de Oro", price: 3000, icon: "🥇", desc: "Empleado del mes" },
+];
+export function makeAccessory(id) {
+  const g = new THREE.Group();
+  const M2 = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o });
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); k.rotation.set(rx, ry, rz); k.castShadow = true; g.add(k); return k; };
+  if (id === "gorra") {
+    const m = M2(0xe63946);
+    add(new THREE.SphereGeometry(1.04, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m, 0, 0.12, 0);
+    add(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 20, 1, false, -Math.PI / 2, Math.PI), m, 0, 0.15, 0.55, 0.12, 0, 0).scale.set(1, 1, 1.1);
+    add(new THREE.SphereGeometry(0.12, 8, 6), M2(0xffffff), 0, 1.15, 0);
+  } else if (id === "casco") {
+    const m = M2(0xffc300, { roughness: 0.3 });
+    add(new THREE.SphereGeometry(1.08, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m, 0, 0.15, 0);
+    add(new THREE.CylinderGeometry(1.3, 1.3, 0.08, 24), m, 0, 0.15, 0.08);
+    add(new THREE.BoxGeometry(0.18, 0.2, 2.0), m, 0, 0.98, 0, 0, 0, 0);
+  } else if (id === "audifonos") {
+    const m = M2(0x1f1f24, { roughness: 0.35 }), cup = M2(0x58b4fa, { roughness: 0.3 });
+    add(new THREE.TorusGeometry(1.08, 0.09, 8, 24, Math.PI), m, 0, 0.05, 0);
+    for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16), cup, s * 1.05, -0.05, 0, 0, 0, Math.PI / 2);
+  } else if (id === "vaquero") {
+    const m = M2(0x8b5a2b, { roughness: 0.8 });
+    add(new THREE.CylinderGeometry(1.75, 1.75, 0.08, 28), m, 0, 0.42, 0).scale.set(1, 1, 0.9);
+    add(new THREE.CylinderGeometry(0.85, 1.0, 0.95, 20), m, 0, 0.85, 0);
+    add(new THREE.CylinderGeometry(1.01, 1.01, 0.16, 20), M2(0x2b1a0e), 0, 0.48, 0);
+  } else if (id === "corona") {
+    const m = M2(0xffd166, { metalness: 0.9, roughness: 0.2, emissive: 0x553300, emissiveIntensity: 0.3 });
+    add(new THREE.CylinderGeometry(0.82, 0.86, 0.38, 20, 1, true), m, 0, 0.95, 0);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; add(new THREE.ConeGeometry(0.16, 0.42, 6), m, Math.sin(a) * 0.82, 1.32, Math.cos(a) * 0.82); add(new THREE.SphereGeometry(0.08, 8, 6), M2(i % 2 ? 0xe63946 : 0x3a86ff, { emissive: i % 2 ? 0x550000 : 0x001a55 }), Math.sin(a) * 0.86, 0.95, Math.cos(a) * 0.86); }
+  } else if (id === "lentes" || id === "nerd") {
+    const frame = M2(id === "lentes" ? 0x111111 : 0x5a3a1a, { roughness: 0.3 });
+    const glass = id === "lentes" ? M2(0x101418, { roughness: 0.05, metalness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.35, roughness: 0.05 });
+    for (const s of [-1, 1]) {
+      if (id === "lentes") add(new THREE.BoxGeometry(0.5, 0.32, 0.06), glass, s * 0.33, 0.12, 0.98);
+      else { add(new THREE.TorusGeometry(0.24, 0.045, 8, 18), frame, s * 0.33, 0.12, 0.98); add(new THREE.CircleGeometry(0.23, 16), glass, s * 0.33, 0.12, 0.985); }
+      add(new THREE.BoxGeometry(0.06, 0.06, 0.9), frame, s * 0.86, 0.14, 0.55);
+    }
+    add(new THREE.BoxGeometry(0.22, 0.06, 0.06), frame, 0, 0.18, 1.0);
+  } else if (id === "bigote") {
+    const m = M2(0x2b1a0e, { roughness: 0.9 });
+    for (const s of [-1, 1]) add(new THREE.CapsuleGeometry(0.1, 0.32, 4, 8), m, s * 0.2, -0.3, 0.97, 0, 0, s * 1.25);
+  } else if (id === "corbata") {
+    const m = M2(0xc1121f);
+    add(new THREE.BoxGeometry(0.26, 0.2, 0.12), m, 0, 0, 0);
+    add(new THREE.ConeGeometry(0.22, 1.3, 4), m, 0, -0.78, 0.05, Math.PI, Math.PI / 4, 0).scale.set(1, 1, 0.35);
+  } else if (id === "corbatin") {
+    const m = M2(0x111111, { roughness: 0.4 });
+    for (const s of [-1, 1]) add(new THREE.ConeGeometry(0.22, 0.42, 4), m, s * 0.2, 0, 0, 0, Math.PI / 4, s * Math.PI / 2).scale.set(1, 1, 0.4);
+    add(new THREE.SphereGeometry(0.1, 8, 6), m, 0, 0, 0.03);
+  } else if (id === "medalla") {
+    const rib = M2(0x2563eb), gold = M2(0xffd166, { metalness: 0.9, roughness: 0.2, emissive: 0x442200, emissiveIntensity: 0.3 });
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.14, 0.75, 0.04), rib, s * 0.25, -0.3, 0, 0, 0, s * 0.45);
+    add(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 20), gold, 0, -0.72, 0.03, Math.PI / 2, 0, 0);
+  }
+  return g;
+}
+
+// pone los accesorios elegidos ({cabeza, cara, cuello}) a un personaje
+export function dressCharacter(ch, acc) {
+  if (!acc || !ch) return;
+  const ids = ["cabeza", "cara", "cuello"].map((k) => acc[k]).filter((id) => id && ACCESSORIES.find((a) => a.id === id));
+  if (!ids.length) return;
+  if (ch.custom) {
+    const R = ch.custom.headR;
+    const head = new THREE.Group(), neck = new THREE.Group();
+    head.scale.setScalar(R); neck.scale.setScalar(R);
+    for (const id of ids) {
+      const slot = ACCESSORIES.find((a) => a.id === id).slot, a = makeAccessory(id);
+      if (slot === "cara") a.position.y = -0.3;   // los ojos quedan algo más abajo del centro de la cabeza
+      (slot === "cuello" ? neck : head).add(a);
+    }
+    ch.person.add(head, neck);
+    ch.custom.accHead = head.children.length ? head : null;
+    ch.custom.accNeck = neck.children.length ? neck : null;
+  } else {
+    for (const id of ids) {
+      const a = makeAccessory(id), slot = ACCESSORIES.find((x) => x.id === id).slot;
+      a.scale.setScalar(0.29);
+      if (slot === "cuello") { a.position.set(0, 0.66, 0.27); ch.torso.add(a); }
+      else { a.position.set(0, 0.34, 0.02); ch.head.add(a); }
+    }
+  }
+}

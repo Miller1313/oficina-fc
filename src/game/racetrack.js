@@ -6,16 +6,39 @@ export const TRACK_W = 7.2;      // ancho de la pista
 export const LAPS = 1;
 const FLOOR = -0.28;
 // trazado (x, z); se suaviza con una curva Catmull-Rom cerrada
-const CTRL = [
-  [0, 40], [12, 41], [18, 33], [26, 32], [32, 41], [44, 41], [56, 35], [61, 23], [56, 12], [43, 9], [34, -1], [39, -13],
-  [51, -20], [60, -32], [54, -45], [38, -49], [24, -40], [28, -30], [20, -22], [8, -30], [-4, -24], [-16, -33],
-  [-26, -47], [-44, -51], [-59, -42], [-61, -27], [-48, -18], [-38, -8], [-48, 1], [-40, 10], [-52, 17], [-60, 30],
-  [-48, 41], [-30, 43], [-14, 40],
-];
+// un trazado por escenario (x, z); se suaviza con una curva Catmull-Rom cerrada
+export const LAYOUTS = {
+  oficina: { name: "Circuito Central", pts: [
+    [0, 40], [12, 41], [18, 33], [26, 32], [32, 41], [44, 41], [56, 35], [61, 23], [56, 12], [43, 9], [34, -1], [39, -13],
+    [51, -20], [60, -32], [54, -45], [38, -49], [24, -40], [28, -30], [20, -22], [8, -30], [-4, -24], [-16, -33],
+    [-26, -47], [-44, -51], [-59, -42], [-61, -27], [-48, -18], [-38, -8], [-48, 1], [-40, 10], [-52, 17], [-60, 30],
+    [-48, 41], [-30, 43], [-14, 40]] },
+  azotea: { name: "Vuelta a la Azotea", pts: [
+    [0, 38], [30, 38], [48, 34], [55, 20], [46, 10], [30, 12], [18, 4], [22, -8], [40, -10], [54, -18], [56, -34],
+    [42, -44], [20, -44], [10, -36], [-2, -44], [-20, -44], [-34, -36], [-30, -22], [-16, -16], [-26, -4], [-44, -8],
+    [-56, 4], [-54, 22], [-40, 34], [-20, 38]] },
+  servidores: { name: "Laberinto de Racks", pts: [
+    [0, 36], [16, 36], [22, 28], [16, 20], [24, 12], [38, 14], [46, 24], [56, 22], [58, 6], [48, -4], [36, -2], [28, -12],
+    [36, -22], [50, -20], [58, -32], [48, -44], [30, -42], [20, -32], [8, -40], [-8, -40], [-14, -30], [-6, -20], [-12, -10],
+    [-26, -14], [-34, -28], [-48, -32], [-58, -20], [-50, -6], [-40, 4], [-52, 14], [-56, 28], [-42, 38], [-26, 30], [-14, 38]] },
+  cafeteria: { name: "Ruta del Café", pts: [
+    [0, 34], [24, 34], [40, 30], [50, 18], [44, 4], [52, -10], [44, -24], [26, -26], [16, -16], [4, -24], [8, -38],
+    [-8, -44], [-26, -38], [-28, -24], [-16, -14], [-30, -4], [-46, -10], [-54, 6], [-46, 22], [-28, 22], [-20, 32]] },
+  estacionamiento: { name: "Sótano Derrapes", pts: [
+    [0, 40], [40, 40], [56, 32], [58, 18], [44, 14], [20, 16], [10, 8], [18, 0], [44, 0], [58, -8], [58, -26], [44, -32],
+    [18, -30], [8, -38], [16, -46], [44, -48], [56, -54], [40, -60], [-20, -60], [-48, -54], [-58, -40], [-46, -30],
+    [-20, -30], [-10, -20], [-22, -10], [-48, -10], [-60, 4], [-58, 26], [-42, 38], [-20, 40]] },
+  merida: { name: "Subida al Teleférico", pts: [
+    [0, 44], [20, 42], [34, 34], [30, 22], [16, 20], [8, 10], [16, 0], [32, 2], [44, 10], [56, 4], [58, -12], [46, -22],
+    [32, -18], [22, -28], [30, -40], [46, -42], [54, -54], [36, -62], [12, -56], [4, -44], [-8, -36], [-20, -46], [-38, -50],
+    [-52, -40], [-48, -26], [-34, -22], [-30, -8], [-44, -2], [-56, 10], [-52, 28], [-38, 40], [-18, 44]] },
+};
 
-let cache = null;
-export function trackData() {
-  if (cache) return cache;
+const cache = {};
+export function trackData(id = "oficina") {
+  if (!LAYOUTS[id]) id = "oficina";
+  if (cache[id]) return cache[id];
+  const CTRL = LAYOUTS[id].pts;
   const curve = new THREE.CatmullRomCurve3(CTRL.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, "centripetal");
   const len = curve.getLength();
   const N = Math.round(len / 0.8);
@@ -45,8 +68,8 @@ export function trackData() {
     obstacles.push({ i, x: s.x + s.nx * lat, z: s.z + s.nz * lat, r: 0.85, kind: k % 3 });
   });
   for (const p of pads) { const s = S[p.i]; p.x = s.x + s.nx * p.lat; p.z = s.z + s.nz * p.lat; }
-  cache = { S, N, len, pads, obstacles };
-  return cache;
+  cache[id] = { id, name: LAYOUTS[id].name, S, N, len, pads, obstacles };
+  return cache[id];
 }
 
 // índice de la muestra más cercana, buscando cerca del último conocido
@@ -100,8 +123,8 @@ function arrowTex() {
   return t;
 }
 
-export function buildRaceTrack(group, cfg, dyn) {
-  const T = trackData();
+export function buildRaceTrack(group, cfg, dyn, id) {
+  const T = trackData(id);
   const { S, N, pads, obstacles } = T;
   const W = TRACK_W;
   // piso de la oficina (enorme)

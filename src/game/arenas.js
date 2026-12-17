@@ -462,7 +462,7 @@ export function buildArena(scene, id, quality, opts = {}) {
   if (opts.race) {
     // carrera: pista gigante (va aparte para no fusionar las instancias)
     const rg = new THREE.Group();
-    track = buildRaceTrack(rg, a, dyn);
+    track = buildRaceTrack(rg, a, dyn, id);
     scene.add(group); scene.add(rg);
     if (quality === "baja") rg.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     return { group, cfg: a, track, update(t, dt) { for (const f of dyn) f(t, dt); } };

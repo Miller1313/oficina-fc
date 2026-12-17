@@ -60,7 +60,7 @@ export const assets = {
     })();
     return this.chairPromise;
   },
-  clips: { idle: null, clap: null, laugh: null, thumbs: null, upset: [], celebrate: [] },
+  clips: { idle: null, clap: null, laugh: null, thumbs: null, run: null, upset: [], celebrate: [] },
   promise: null,
   getChar(id) { return this.chars.find((c) => c.id === id) || null; },
   load() {
@@ -80,9 +80,11 @@ export const assets = {
             const clip = animations[0];
             const name = url.split("/").pop().toLowerCase();
             clip.name = name;
+            clip.userData = { rig: aScene };   // esqueleto de la animación (para adaptarla a otros)
             lockRoot(clip);
             const c = this.clips;
-            if (/idle/.test(name)) c.idle = c.idle || clip;
+            if (/run|correr|corre|jog|sprint/.test(name)) c.run = c.run || clip;
+            else if (/idle/.test(name)) c.idle = c.idle || clip;
             else if (/thumb/.test(name)) c.thumbs = clip;
             else if (/clap/.test(name)) { c.clap = clip; c.celebrate.push(clip); }
             else if (/laugh/.test(name)) { c.laugh = clip; c.celebrate.push(clip); }
@@ -241,11 +243,25 @@ export function retargetClip(clip, src, dst) {
 // copia de las animaciones adaptadas a este personaje (si su esqueleto es distinto)
 function clipsFor(scene, src) {
   const C = assets.clips;
-  if (!C.idle || clipFits(C.idle, scene) || !src) return null;
+  const all = [C.idle, C.clap, C.laugh, C.thumbs, C.run, ...C.upset, ...C.celebrate].filter(Boolean);
+  if (!all.length || all.every((c) => clipFits(c, scene))) return null;
   const dst = SkeletonUtils.clone(scene);
   const map = new Map();
-  const one = (c) => { if (!c) return null; if (!map.has(c)) { let r = null; try { r = retargetClip(c, src, dst); } catch (e) { console.warn("retarget", e); } map.set(c, r); } return map.get(c); };
-  const out = { idle: one(C.idle), clap: one(C.clap), laugh: one(C.laugh), thumbs: one(C.thumbs), upset: C.upset.map(one).filter(Boolean), celebrate: C.celebrate.map(one).filter(Boolean) };
+  const one = (c) => {
+    if (!c) return null;
+    if (!map.has(c)) {
+      let r = null;
+      if (clipFits(c, scene)) r = c;   // mismo esqueleto: se usa tal cual
+      else {
+        // molde: un personaje con el mismo esqueleto de la animación, o el esqueleto que trae el archivo
+        const from = src && clipFits(c, src) ? src : c.userData && c.userData.rig ? SkeletonUtils.clone(c.userData.rig) : null;
+        try { r = from ? retargetClip(c, from, dst) : null; } catch (e) { console.warn("retarget", e); }
+      }
+      map.set(c, r);
+    }
+    return map.get(c);
+  };
+  const out = { idle: one(C.idle), clap: one(C.clap), laugh: one(C.laugh), thumbs: one(C.thumbs), run: one(C.run), upset: C.upset.map(one).filter(Boolean), celebrate: C.celebrate.map(one).filter(Boolean) };
   if (!out.idle) return null;
   out.byName = {};
   for (const c of map.values()) if (c) out.byName[c.name] = c;
@@ -281,7 +297,30 @@ function prepare(src, idle) {
     const hp = bones.hips.getWorldPosition(new THREE.Vector3());
     off.set(-hp.x, -hp.y, -hp.z);
   } else off.set(0, -h * scale * 0.5, 0);
-  return { src, scale, off, hasIdle: !!idle };
+  // tamaño de la cabeza (para ponerle accesorios)
+  // se miden los vértices de la cabeza (de la base del cráneo hacia arriba) en pose de reposo
+  let headR = 0.24, headOff = { x: 0, y: 0.24, z: 0 };
+  const cbh = canonBones(src);
+  if (cbh.head) {
+    src.updateMatrixWorld(true);
+    const hp = cbh.head.getWorldPosition(new THREE.Vector3());
+    const v = new THREE.Vector3(), lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    src.traverse((o) => {
+      if (!o.isMesh) return;
+      const pa = o.geometry.attributes.position;
+      for (let i = 0; i < pa.count; i += 2) {
+        v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+        if (v.y < hp.y || Math.abs(v.x - hp.x) > (box.max.y - hp.y) * 1.2) continue;
+        lo.min(v); hi.max(v);
+      }
+    });
+    if (hi.y > hp.y) {
+      const hh = (hi.y - hp.y) * scale, hd = (hi.z - lo.z) * scale, hw = (hi.x - lo.x) * scale;
+      headR = THREE.MathUtils.clamp(Math.max(hh / 2, hd / 2, hw / 2) * 0.92, 0.12, 0.45);
+      headOff = { x: ((lo.x + hi.x) / 2 - hp.x) * scale, y: hh / 2, z: ((lo.z + hi.z) / 2 - hp.z) * scale };
+    }
+  }
+  return { src, scale, off, hasIdle: !!idle, headR, headOff };
 }
 
 // postura sentada hecha a mano si no hay animación de sentado
@@ -353,7 +392,10 @@ export function makeCustomCharacter(team, charId, teamHex) {
   const C = tpl.clips || assets.clips;
   let idleA = null;
   if (C.idle) { idleA = mixer.clipAction(C.idle); idleA.play(); idleA.time = Math.random() * C.idle.duration; }
-  const custom = { model, holder, bones, bind, mixer, idleA, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false, clips: tpl.clips };
+  let runA = null;
+  if (C.run && idleA) { runA = mixer.clipAction(C.run); runA.setEffectiveWeight(0); runA.play(); }
+  const cb = canonBones(model);
+  const custom = { headR: tpl.headR || 0.24, headOff: tpl.headOff || { x: 0, y: 0.24, z: 0 }, accHead: null, accNeck: null, model, holder, bones, bind, mixer, idleA, runA, runW: 0, lift: 0, feet: [cb.lfoot, cb.rfoot].filter(Boolean), head: cb.head, neck: cb.neck || cb.spine2, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false, clips: tpl.clips };
   return { person, torso, head, arms, legs, stickGroup, custom };
 }
 
@@ -375,6 +417,12 @@ export function updateCustom(v, dt, now, state) {
   const c = v.custom;
   if (!c) return;
   if (c.cur && now >= c.curEnd) { c.cur.fadeOut(0.35); c.idleA.reset().fadeIn(0.35).play(); c.cur = null; }
+  // correr: cuando se cae y va a buscar la silla
+  if (c.runA) {
+    c.runW = THREE.MathUtils.lerp(c.runW, state === "recovering" ? 1 : 0, Math.min(1, dt * 7));
+    c.runA.setEffectiveWeight(c.runW);
+    if (!c.cur) c.idleA.setEffectiveWeight(1 - c.runW);
+  }
   if (c.hasIdle) c.mixer.update(dt);
   else { for (const [b, q] of c.bind) b.quaternion.copy(q); sitStatic(c.bones, c.holder); }
   const b = c.bones, r = c.holder;
@@ -389,9 +437,20 @@ export function updateCustom(v, dt, now, state) {
     c.fitted = true;
   }
   // al correr a buscar la silla se pone de pie
-  c.stand = THREE.MathUtils.lerp(c.stand || 0, state === "recovering" ? 1 : 0, Math.min(1, dt * 8));
-  if (c.fitted) r.position.y = c.fitY + c.stand * 0.75;
+  followAccessories(c, v);
+  const runW = c.runA ? c.runW : 0;
+  c.stand = THREE.MathUtils.lerp(c.stand || 0, state === "recovering" && !c.runA ? 1 : 0, Math.min(1, dt * 8));
+  if (c.fitted) r.position.y = c.fitY + c.stand * 0.75 + c.lift;
   r.updateMatrixWorld(true);
+  // con la animación de correr: apoyar los pies en el piso
+  if (c.runA && c.feet.length && r.parent) {
+    let low = Infinity;
+    for (const f of c.feet) low = Math.min(low, r.parent.worldToLocal(f.getWorldPosition(new THREE.Vector3())).y);
+    const floorL = r.parent.worldToLocal(new THREE.Vector3(0, FLOOR_Y + 0.04, 0)).y;
+    const want = runW > 0.05 ? c.lift + (floorL - low) * runW : 0;
+    c.lift = THREE.MathUtils.lerp(c.lift, want, Math.min(1, dt * 10));
+    if (runW > 0.6) return;   // la animación manda: sin poses inventadas encima
+  }
   // torso y cabeza
   rotBone(b.spine, AX, v.torso.rotation.x * 0.8, r);
   rotBone(b.spine1 || b.spine, AY, v.torso.rotation.y, r);
@@ -475,3 +534,14 @@ export function makeModelChair(team, id) {
   return chair;
 }
 setChairModelMaker(makeModelChair);
+
+// los accesorios siguen la cabeza y el cuello del personaje (en el espacio de la persona)
+const _hv = new THREE.Vector3();
+function followAccessories(c, v) {
+  if (!c.accHead && !c.accNeck) return;
+  const P = v.person;
+  P.updateMatrixWorld(true);
+  const o = c.headOff;
+  if (c.accHead && c.head) { P.worldToLocal(c.head.getWorldPosition(_hv)); c.accHead.position.set(_hv.x + o.x, _hv.y + o.y, _hv.z + o.z); }
+  if (c.accNeck && c.head) { P.worldToLocal(c.head.getWorldPosition(_hv)); c.accNeck.position.set(_hv.x + o.x, _hv.y - c.headR * 0.5, _hv.z + o.z + c.headR * 0.95); }
+}

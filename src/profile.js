@@ -1,3 +1,4 @@
+import { ACCESSORIES } from "./game/models.js";
 // Perfil local del jugador: billetes (monedas), estadísticas, logros, compras y equipamiento.
 const KEY = "ofc-profile";
 
@@ -102,6 +103,7 @@ export const ACHIEVEMENTS = [
 
 const empty = () => ({
   coins: 300, bought: 0, ownedChars: [], ownedChairs: ["clasica"], char: null, chair: "clasica", achieved: [],
+  ownedAcc: [], acc: { cabeza: null, cara: null, cuello: null },
   lp: 0, ownedFx: ["confeti"], ownedTrails: ["ninguna"], ownedPacks: [], fx: "confeti", trail: "ninguna", story: [], login: { last: "", streak: 0 }, ch: null,
   stats: { matches: 0, wins: 0, losses: 0, ties: 0, goals: 0, passes: 0, steals: 0, knocks: 0, specials: 0, specialGoals: 0, online: 0, tours: 0, sportWins: {} },
 });
@@ -119,17 +121,21 @@ export const profile = {
   owns(kind, id) {
     const it = this.catalog(kind).find((x) => x.id === id);
     if (it && !it.price) return true;
-    return (data[{ fx: "ownedFx", trail: "ownedTrails", pack: "ownedPacks", chair: "ownedChairs" }[kind]] || []).includes(id);
+    return (data[{ fx: "ownedFx", trail: "ownedTrails", pack: "ownedPacks", chair: "ownedChairs", acc: "ownedAcc" }[kind]] || []).includes(id);
   },
-  catalog(kind) { return { fx: GOALFX, trail: TRAILS, pack: EMOTE_PACKS, chair: CHAIRS }[kind] || []; },
+  catalog(kind) { return { fx: GOALFX, trail: TRAILS, pack: EMOTE_PACKS, chair: CHAIRS, acc: ACCESSORIES }[kind] || []; },
   buyItem(kind, id) {
     const it = this.catalog(kind).find((x) => x.id === id);
     if (!it || data.coins < it.price) return false;
     data.coins -= it.price; data.bought++;
-    data[{ fx: "ownedFx", trail: "ownedTrails", pack: "ownedPacks", chair: "ownedChairs" }[kind]].push(id);
+    data[{ fx: "ownedFx", trail: "ownedTrails", pack: "ownedPacks", chair: "ownedChairs", acc: "ownedAcc" }[kind]].push(id);
     save(); return true;
   },
-  equipItem(kind, id) { if (kind === "fx") data.fx = id; else if (kind === "trail") data.trail = id; else if (kind === "chair") data.chair = id; save(); },
+  equipItem(kind, id) {
+    if (kind === "fx") data.fx = id; else if (kind === "trail") data.trail = id; else if (kind === "chair") data.chair = id;
+    else if (kind === "acc") { const a = ACCESSORIES.find((x) => x.id === id); if (a) { data.acc = { ...(data.acc || {}) }; data.acc[a.slot] = data.acc[a.slot] === id ? null : id; } }
+    save();
+  },
   myEmotes() { return EMOTE_PACKS.filter((p) => data.ownedPacks.includes(p.id)).flatMap((p) => p.emotes); },
   league() { const k = leagueOf(data.lp || 0); return { ...LEAGUES[k], idx: k, lp: data.lp || 0, next: LEAGUES[k + 1] || null }; },
   // retos: se renuevan solos cada día y cada semana

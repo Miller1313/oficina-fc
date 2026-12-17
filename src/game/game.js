@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { sfx, vibrate } from "../audio.js";
-import { makeCharacter, makeChair, makeBalls, makeCart, buildGoalFrame, buildHoop, buildVolleyNet, VOLLEY_NET_TOP, VOLLEY_NET_BOTTOM, TEAM, mesh } from "./models.js";
+import { makeCharacter, makeChair, makeBalls, makeCart, buildGoalFrame, buildHoop, buildVolleyNet, VOLLEY_NET_TOP, VOLLEY_NET_BOTTOM, TEAM, mesh, dressCharacter } from "./models.js";
 import { buildArena } from "./arenas.js";
 import { TRACK_W, LAPS, nearestIdx } from "./racetrack.js";
 import { assets, makeCustomCharacter, playCustomClip, updateCustom } from "./assets.js";
@@ -27,6 +27,15 @@ export const EMOTES = ["😂", "🔥", "😡", "👏", "😱", "🤝", "💪", "
 const TARGET = { football: 5, hockey: 5, handball: 7, basketball: 15, volleyball: 11, dodgeball: 5, royale: 5, carrera: 3, bandera: 3, bolos: 15 };
 const HELD = ["basketball", "handball", "dodgeball", "bolos"];
 const NOBALL = ["royale", "carrera", "bandera"];
+// eventos aleatorios de oficina (duran unos segundos)
+const EVENTS = [
+  { id: "apagon", name: "🔦 ¡SE FUE LA LUZ!", sub: "Juega a oscuras", t: 11 },
+  { id: "cafe", name: "☕ ¡CAFÉ DERRAMADO!", sub: "El piso resbala", t: 12 },
+  { id: "viento", name: "🌬️ ¡AIRE ACONDICIONADO AL MÁXIMO!", sub: "El viento empuja todo", t: 11 },
+  { id: "cafeina", name: "⚡ ¡HORA DEL CAFÉ!", sub: "Todos van más rápido", t: 12 },
+  { id: "lunes", name: "🌙 ¡GRAVEDAD DE LUNES!", sub: "El balón flota", t: 12 },
+  { id: "papeles", name: "📄 ¡LLUVIA DE PAPELES!", sub: "Alguien abrió la ventana", t: 10 },
+];
 const DASH = ["royale", "carrera", "bandera"];
 function pinLayout(t) {
   const out = [], sx = t === 0 ? -1 : 1, x0 = sx * 12.2;
@@ -35,6 +44,7 @@ function pinLayout(t) {
   return out;
 }
 const PH = {
+  event: ["¡Atención! {name}", "¡Qué caos! {name}", "¡Esto no estaba en la agenda! {name}"],
   start: ["¡Arranca el partido! Que empiece el caos corporativo.", "¡Bienvenidos a Caos Corporativo! Hoy se juega {sport} y las sillas están calientes.", "¡Pita el árbitro! Nadie trabaja hoy, todos a jugar."],
   goal: ["¡GOOOOL de {name}! ¡Qué golazo, mi pana!", "¡Adentro! {name} la clavó en el ángulo.", "¡Gol, gol, gol! {name} no perdona.", "¡Lo hizo {name}! Golazo para el {team}."],
   goalAnon: ["¡Gol del {team}!", "¡Adentro! Punto para el {team}."],
@@ -82,6 +92,8 @@ export class Game {
     this.minutes = opts.minutes || 3;
     this.diff = opts.difficulty || "normal";
     this.rules = opts.rules || "clasico";
+    this.eventsOn = opts.events !== false;
+    this.ev = null; this.evNext = 28 + Math.random() * 14; this.evVis = 0; this.windX = 0; this.windZ = 0;
     this.tn = (opts.teamNames || ["AZUL", "ROJO"]).map((x, i) => (String(x || "").trim().slice(0, 12).toUpperCase() || (i ? "ROJO" : "AZUL")));
     TN = this.tn;
     this.chairSkins = opts.chairSkins || {};
@@ -176,7 +188,8 @@ export class Game {
     this.scene.background = new THREE.Color(a.bg);
     this.scene.fog = new THREE.Fog(...a.fog);
     this.renderer.toneMappingExposure = a.exposure;
-    this.scene.add(new THREE.HemisphereLight(...a.hemi));
+    this.hemiLight = new THREE.HemisphereLight(...a.hemi); this.hemiBase = a.hemi[2];
+    this.scene.add(this.hemiLight);
     const key = new THREE.DirectionalLight(a.key[0], a.key[1]);
     key.position.set(...a.key[2]);
     key.castShadow = q !== "baja";
@@ -186,9 +199,9 @@ export class Game {
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
     this.scene.add(key);
-    this.keyLight = key; this.keyOff = new THREE.Vector3(...a.key[2]);
+    this.keyLight = key; this.keyBase = a.key[1]; this.rimLight = null; this.keyOff = new THREE.Vector3(...a.key[2]);
     if (this.track) { this.scene.add(key.target); Object.assign(key.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22 }); }
-    const rim = new THREE.DirectionalLight(a.rim[0], a.rim[1]);
+    const rim = new THREE.DirectionalLight(a.rim[0], a.rim[1]); this.rimLight = rim; this.rimBase = a.rim[1];
     rim.position.set(...a.rim[2]);
     this.scene.add(rim);
   }
@@ -544,6 +557,7 @@ export class Game {
       const wantClassic = r.char === "clasico" || this.settings.models === "clasico";
       const useCustom = assets.ready && assets.chars.length > 0 && !wantClassic;
       const ch = useCustom ? makeCustomCharacter(team, r.char, team === 0 ? 0x2f78c6 : 0xc83a3a) : makeCharacter(team, i % 3, [10, 7, 4, 9, 8, 11][i]);
+      dressCharacter(ch, r.acc);
       root.add(ch.person);
       ch.stickGroup.visible = this.sport === "hockey";
       const isLocal = !!(r.uid && r.uid === this.o.myUid);
@@ -649,6 +663,12 @@ export class Game {
     let az = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0) + this.stick.z;
     const m = Math.hypot(ax, az);
     if (m > 1) { ax /= m; az /= m; }
+    // en la carrera la cámara va detrás del jugador: "arriba" en el joystick es siempre hacia donde mira la cámara
+    if (this.track && this.chase) {
+      const fl = Math.hypot(this.chase.fx, this.chase.fz) || 1, bx = this.chase.fx / fl, bz = this.chase.fz / fl;
+      const wx = -bz * ax + bx * -az, wz = bx * ax + bz * -az;
+      return { ax: wx, az: wz };
+    }
     return { ax, az };
   }
   onRemoteInput(uid, inp) {
@@ -806,7 +826,7 @@ export class Game {
       if (this.sport === "dodgeball") this.ballPos.set(0, this.meta.minY, (Math.random() - 0.5) * 6);
       else this.ballPos.set(0, -5, 0);
       this.prevBall.copy(this.ballPos);
-      this.emit("st", { text: { royale: "¡RONDA! Tumba a todos los rivales", carrera: "¡CARRERA! Pista grande: cuidado con las curvas", bandera: "¡A ROBAR LA BANDERA RIVAL!", dodgeball: "¡RONDA! Corre por el balón y quema a los rivales" }[this.sport] || "" });
+      this.emit("st", { text: { royale: "¡RONDA! Tumba a todos los rivales", carrera: "¡CARRERA! " + (this.track ? this.track.name.toUpperCase() : ""), bandera: "¡A ROBAR LA BANDERA RIVAL!", dodgeball: "¡RONDA! Corre por el balón y quema a los rivales" }[this.sport] || "" });
       this.beginCount();
       return;
     }
@@ -1448,13 +1468,16 @@ export class Game {
     const mag = Math.hypot(ax, az);
     const turbo = p.turboT > 0, boost = p.boostT > 0, dash = p.dashT > 0;
     p.ram = turbo || boost || dash;
-    const mult = dash ? 2.2 : turbo ? 1.65 : boost ? 1.42 : 1.0;
+    const evId = this.evId();
+    const mult = (dash ? 2.2 : turbo ? 1.65 : boost ? 1.42 : 1.0) * (evId === "cafeina" ? 1.25 : 1);
     p.vx += ax * 22 * mult * dt;
     p.vz += az * 22 * mult * dt;
     const maxS = (p.human ? 7.6 : 6.65 * (this.diff === "facil" ? 0.86 : this.diff === "dificil" ? 1.08 : 1)) * mult;
     const cs = Math.hypot(p.vx, p.vz);
     if (cs > maxS) { p.vx = (p.vx / cs) * maxS; p.vz = (p.vz / cs) * maxS; }
-    const fr = Math.pow(this.sport === "hockey" ? 0.55 : mag > 0.05 ? 0.35 : 0.04, dt);
+    const fr = Math.pow(evId === "cafe" ? (mag > 0.05 ? 0.8 : 0.6) : this.sport === "hockey" ? 0.55 : mag > 0.05 ? 0.35 : 0.04, dt);
+    if (evId === "cafe") { p.vx += ax * 6 * dt; p.vz += az * 6 * dt; }
+    if (evId === "viento") { p.vx += this.windX * 0.55 * dt; p.vz += this.windZ * 0.55 * dt; }
     p.vx *= fr; p.vz *= fr;
     let nx = p.x + p.vx * dt;
     if (this.track) {
@@ -1658,7 +1681,8 @@ export class Game {
       if (this.phase !== "PLAYING") return;
       const grav = this.sport === "basketball" ? 16.5 : this.sport === "volleyball" ? 14.5 : 14.0;
       const drag = this.sport === "hockey" ? 0.84 : (HELD.includes(this.sport) || this.sport === "volleyball") ? 0.9 : 0.52;
-      if (bp.y > meta.minY || bv.y > 0) bv.y -= grav * dt;
+      if (bp.y > meta.minY || bv.y > 0) bv.y -= grav * (this.evId() === "lunes" ? 0.4 : 1) * dt;
+      if (this.evId() === "viento") { bv.x += this.windX * 0.9 * dt; bv.z += this.windZ * 0.9 * dt; }
       bv.x *= Math.pow(drag, dt); bv.z *= Math.pow(drag, dt);
       bp.addScaledVector(bv, dt);
 
@@ -1777,6 +1801,76 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ reloj y etapas
+  tickEvents(dt) {
+    if (this.ev) {
+      this.ev.t -= dt;
+      if (this.ev.id === "viento") { this.windX = Math.cos(this.ev.a) * 5; this.windZ = Math.sin(this.ev.a) * 3; }
+      if (this.ev.t <= 0) { this.ev = null; this.windX = this.windZ = 0; this.emit("b", { text: "✅ Todo vuelve a la normalidad", d: 900, s: 1 }); }
+      return;
+    }
+    if (this.phase !== "PLAYING") return;
+    this.evNext -= dt;
+    if (this.evNext > 0) return;
+    this.evNext = 32 + Math.random() * 18;
+    let pool = EVENTS;
+    if (NOBALL.includes(this.sport)) pool = pool.filter((e) => e.id !== "lunes");
+    const E = pool[Math.floor(Math.random() * pool.length)];
+    this.ev = { id: E.id, t: E.t, a: Math.random() * Math.PI * 2 };
+    this.emit("b", { text: `${E.name}\n${E.sub}`, d: 2000 });
+    this.emit("s", { n: "chaos" });
+    this.narrate("event", { name: E.name.replace(/^\S+\s/, "").replace(/[¡!]/g, "") }, 1);
+  }
+  evId() { return this.ev ? this.ev.id : null; }
+  // efectos visuales del evento (en todos los teléfonos)
+  drawEvent(dt) {
+    const id = this.evId();
+    const dark = id === "apagon" ? 1 : 0;
+    this.evDark = THREE.MathUtils.lerp(this.evDark || 0, dark, Math.min(1, dt * 3));
+    const k = 1 - this.evDark * 0.82;
+    if (this.hemiLight) this.hemiLight.intensity = this.hemiBase * k;
+    if (this.keyLight) this.keyLight.intensity = this.keyBase * (1 - this.evDark * 0.7);
+    if (this.rimLight) this.rimLight.intensity = this.rimBase * (1 - this.evDark * 0.9);
+    // linternas: un foco sobre cada jugador cuando se va la luz
+    if (this.evDark > 0.02 && !this.torches) {
+      this.torches = this.players.map(() => { const l = new THREE.PointLight(0xfff1c4, 0, 9, 1.6); this.scene.add(l); return l; });
+    }
+    if (this.torches) this.players.forEach((p, i) => { const l = this.torches[i]; l.intensity = p.active && !p.empty ? 16 * this.evDark : 0; l.position.set(p.cx, 3.2, p.cz); });
+    // charcos de café
+    if (id === "cafe" && !this.puddles) {
+      this.puddles = new THREE.Group();
+      const m = new THREE.MeshStandardMaterial({ color: 0x5a3214, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.85 });
+      const ref = this.track ? this.local || this.players[0] : null;
+      for (let i = 0; i < 7; i++) {
+        const c = new THREE.Mesh(new THREE.CircleGeometry(1.2 + Math.random() * 1.4, 18), m);
+        c.rotation.x = -Math.PI / 2;
+        c.position.set(ref ? ref.cx + (Math.random() - 0.5) * 30 : (Math.random() - 0.5) * 28, -0.265, ref ? ref.cz + (Math.random() - 0.5) * 30 : (Math.random() - 0.5) * 16);
+        this.puddles.add(c);
+      }
+      this.scene.add(this.puddles);
+    } else if (id !== "cafe" && this.puddles) { this.scene.remove(this.puddles); this.puddles = null; }
+    // papeles volando (viento y lluvia de papeles)
+    const papers = id === "papeles" || id === "viento";
+    if (papers && !this.paperPts) {
+      const n = 220, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3);
+      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      this.paperPts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.32, transparent: true, opacity: 0.9 }));
+      this.paperPts.frustumCulled = false; this.paperV = new Float32Array(n * 3);
+      const ref = this.local || this.players[0];
+      for (let i = 0; i < n; i++) { pos[i * 3] = (ref ? ref.cx : 0) + (Math.random() - 0.5) * 40; pos[i * 3 + 1] = Math.random() * 9; pos[i * 3 + 2] = (ref ? ref.cz : 0) + (Math.random() - 0.5) * 26; }
+      this.scene.add(this.paperPts);
+    } else if (!papers && this.paperPts) { this.scene.remove(this.paperPts); this.paperPts = null; }
+    if (this.paperPts) {
+      const pos = this.paperPts.geometry.attributes.position, ref = this.local || this.players[0];
+      const wx = id === "viento" ? (this.windX || 4) : Math.sin(this.time) * 1.2, wz = id === "viento" ? (this.windZ || 0) : 0.4;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i) + wx * dt * 1.6 + Math.sin(this.time * 3 + i) * dt, y = pos.getY(i) - dt * (id === "papeles" ? 1.4 : 0.4), z = pos.getZ(i) + wz * dt * 1.6;
+        if (y < -0.2 || Math.abs(x - (ref ? ref.cx : 0)) > 24 || Math.abs(z - (ref ? ref.cz : 0)) > 16) { x = (ref ? ref.cx : 0) + (Math.random() - 0.5) * 40; y = 4 + Math.random() * 6; z = (ref ? ref.cz : 0) + (Math.random() - 0.5) * 26; }
+        pos.setXYZ(i, x, y, z);
+      }
+      pos.needsUpdate = true;
+    }
+  }
+
   clock(dt) {
     if (this.phase === "COUNT") {
       this.countT -= dt;
@@ -1785,6 +1879,7 @@ export class Game {
       if (this.countT <= 0) { this.phase = this.afterCount || "PLAYING"; this.emit("s", { n: "whistle" }); }
       return;
     }
+    if (this.eventsOn && this.mode !== "client") this.tickEvents(dt);
     if (this.phase === "GOAL") {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
@@ -1836,7 +1931,7 @@ export class Game {
       r2(p.cd.turbo), r2(p.cd.magnet), r2(p.cd.chaos), r2(p.boostT), r2(p.boostCd), p.goals] : [0, p.human ? 1 : 0, p.goals]);
     const c = this.cart;
     return {
-      q: ++this.snapSeq, ph: this.phase, ct: r2(this.countT || 0), bs: this.blue, rs: this.red, sec: r2(this.seconds), sg: this.stage,
+      q: ++this.snapSeq, ph: this.phase, ct: r2(this.countT || 0), ev: this.ev ? [this.ev.id, r2(this.windX), r2(this.windZ)] : 0, bs: this.blue, rs: this.red, sec: r2(this.seconds), sg: this.stage,
       sv: this.server ? this.server.idx : -1, vt: this.vTeam, vc: this.vCount,
       b: [r2(this.ballPos.x), r2(this.ballPos.y), r2(this.ballPos.z), r2(this.ballVel.x), r2(this.ballVel.y), r2(this.ballVel.z), this.ballHolder ? this.ballHolder.idx : -1],
       p: P,
@@ -1850,6 +1945,7 @@ export class Game {
 
   applySnap(s) {
     this.lastSnapRecv = performance.now();
+    this.ev = s.ev ? { id: s.ev[0], t: 1 } : null; this.windX = s.ev ? s.ev[1] : 0; this.windZ = s.ev ? s.ev[2] : 0;
     this.phase = s.ph; this.countT = s.ct || 0; this.blue = s.bs; this.red = s.rs; this.seconds = s.sec; this.stage = s.sg;
     this.server = s.sv >= 0 ? this.players[s.sv] : null;
     this.vTeam = s.vt; this.vCount = s.vc;
@@ -2403,6 +2499,7 @@ export class Game {
       this.shockMesh.material.opacity = (1 - pr) * 0.85;
     } else this.shockMesh.material.opacity = 0;
     this.arena.update(now, dt);
+    this.drawEvent(dt);
     this.updateCamera(dt, inReplay);
     this.updateHud();
     this.renderer.render(this.scene, this.camera);

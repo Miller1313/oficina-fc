@@ -4,7 +4,7 @@ import { App } from "@capacitor/app";
 import { Game, SPORTS, RULES, EMOTES } from "./game/game.js";
 import { narrator } from "./narrator.js";
 import { assets, makeCustomCharacter, updateCustom } from "./game/assets.js";
-import { makeChair, makeCharacter } from "./game/models.js";
+import { makeChair, makeCharacter, dressCharacter } from "./game/models.js";
 import { profile, CHAIRS, ACHIEVEMENTS, LEAGUES, STORY, DAILY_REWARDS } from "./profile.js";
 import { social, checkUpdate } from "./net/social.js";
 import * as THREE from "three";
@@ -228,6 +228,7 @@ const RULE_NOTES = {
 };
 const paintRules = bindChips("#rulesChips", () => pick.rules, (v) => { pick.rules = v; $("#rulesNote").textContent = RULE_NOTES[v]; });
 const paintFormat = bindChips("#formatChips", () => pick.format || "partido", (v) => { pick.format = v; });
+const paintEvents = bindChips("#eventChips", () => (pick.events === false ? "no" : "si"), (v) => { pick.events = v === "si"; });
 function openSetup(mode) {
   setupMode = mode === "story" ? "solo" : mode;
   $("#setupTitle").textContent = mode === "solo" ? "PARTIDO SOLO" : mode === "host" ? "CREAR SALA" : "CAMBIAR PARTIDO";
@@ -241,7 +242,7 @@ function openSetup(mode) {
   }
   story = mode === "story" ? story : null;
   $("#setupStory").textContent = "";
-  renderSetupCards(); paintMin(); paintRules(); paintFormat(); $("#rulesNote").textContent = RULE_NOTES[pick.rules] || RULE_NOTES.clasico;
+  renderSetupCards(); paintMin(); paintRules(); paintFormat(); paintEvents(); $("#rulesNote").textContent = RULE_NOTES[pick.rules] || RULE_NOTES.clasico;
   renderRoster(); setupTab("sport"); paintSum();
   const nm = pick.names || ["", ""];
   $("#inTeam0").value = nm[0] || ""; $("#inTeam1").value = nm[1] || "";
@@ -336,7 +337,7 @@ async function startSolo(nextRound = false) {
   const arena = tour ? tour.arenas[tour.round - 1] : resolve(pick.arena, Object.keys(ARENAS));
   const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
   const S = pick.slots || { myTeam: 0, bots: [2, 3] };
-  const meP = { name: myName(), human: true, uid: "me", char: myChar(), chairSkin: chairOf(profile.data.chair), fx: profile.data.fx, trail: profile.data.trail };
+  const meP = { name: myName(), human: true, uid: "me", char: myChar(), chairSkin: chairOf(profile.data.chair), fx: profile.data.fx, trail: profile.data.trail, acc: profile.data.acc };
   const roster = [];
   let bi = 0;
   for (const t of [0, 1]) {
@@ -352,7 +353,7 @@ async function startSolo(nextRound = false) {
       teamNames: [teamNamesOf(pick.names)[0] === "AZUL" ? "PASANTES" : teamNamesOf(pick.names)[0], story.dept.toUpperCase().slice(0, 12)], tourLabel: `HISTORIA ${STORY.indexOf(story) + 1}/${STORY.length}` });
     return;
   }
-  launchGame({ mode: "solo", sport, arena, roster, minutes: tour ? Math.min(pick.minutes, 2) : pick.minutes, difficulty: pick.diff, rules: pick.rules, myUid: "me",
+  launchGame({ mode: "solo", sport, arena, roster, minutes: tour ? Math.min(pick.minutes, 2) : pick.minutes, difficulty: pick.diff, rules: pick.rules, events: pick.events !== false, myUid: "me",
     teamNames: teamNamesOf(pick.names), tourLabel: tour ? `TORNEO ${tour.round}/${tour.n}` : "" });
 }
 
@@ -412,9 +413,10 @@ function onGameEnd(r) {
     const nxt = STORY.find((l) => !profile.storyDone(l.id));
     $("#endAgain").textContent = r.winner === me ? (nxt ? `SIGUIENTE: ${nxt.dept.toUpperCase()}` : "¡HISTORIA COMPLETADA!") : "REINTENTAR";
   }
-  else $("#endAgain").textContent = online ? "VOLVER A LA SALA" : "REVANCHA";
+  else $("#endAgain").textContent = online ? "⚡ REVANCHA" : "⚡ REVANCHA";
   $("#endAgain").disabled = !!(T && !T.done && online && !room.isHost);
-  $("#endMenu").textContent = online ? "SALIR" : "MENÚ";
+  $("#endMenu").textContent = online ? "IR A LA SALA" : "MENÚ";
+  room.votedRematch = false;
   $("#mdl-end").classList.add("show");
   if (online && room.isHost && !(T && !T.done)) fb.updateRoom(room.code, { status: "lobby" }).catch(() => {});
 }
@@ -425,9 +427,17 @@ $("#endAgain").addEventListener("click", () => {
     if (room.isHost) { const nt = { ...T, round: T.round + 1 }; hostStart(nt); return; }
     return;
   }
+  if (room.code) {
+    // revancha instantánea: cada persona vota y cuando están todos, arranca igual que antes
+    if (room.votedRematch) return;
+    room.votedRematch = true;
+    fb.updateRoom(room.code, { ["rematch/" + fb.uid]: true }).catch(() => {});
+    $("#endAgain").textContent = "⚡ ESPERANDO A LOS DEMÁS…";
+    paintRematch(room.data);
+    return;
+  }
   $("#mdl-end").classList.remove("show");
-  if (room.code) { stopGame(); show("lobby", false); renderLobby(room.data); }
-  else if (story) {
+  if (story) {
     const nxt = profile.storyDone(story.id) ? STORY.find((l) => !profile.storyDone(l.id)) : story;
     if (!nxt) { stopGame(); story = null; openStory(); return; }
     story = nxt; startSolo();
@@ -438,8 +448,21 @@ $("#endMenu").addEventListener("click", () => {
   $("#mdl-end").classList.remove("show");
   stopGame();
   if (story && !room.code) { story = null; paintHome(); openStory(); return; }
-  if (room.code) leaveRoom(); else show("home", false);
+  if (room.code) { show("lobby", false); renderLobby(room.data); if (room.votedRematch) fb.updateRoom(room.code, { ["rematch/" + fb.uid]: null }).catch(() => {}); room.votedRematch = false; }
+  else show("home", false);
 });
+function paintRematch(r) {
+  if (!r || !$("#mdl-end").classList.contains("show") || !room.code) return;
+  const humans = humansOf(r).map(([u]) => u);
+  const votes = Object.keys(r.rematch || {}).filter((u) => humans.includes(u));
+  if (!votes.length) return;
+  if (!(lastEnd && lastEnd.T && !lastEnd.T.done)) $("#endAgain").textContent = `⚡ REVANCHA ${votes.length}/${humans.length}` + (room.votedRematch ? " · ESPERANDO" : "");
+  if (room.isHost && votes.length >= humans.length && !room.rematchGo) {
+    room.rematchGo = true;
+    fb.updateRoom(room.code, { rematch: null }).catch(() => {});
+    setTimeout(() => { room.rematchGo = false; hostStart(); }, 300);
+  }
+}
 
 // pausa
 function openPause() {
@@ -467,7 +490,7 @@ async function createRoom() {
   try {
     await fb.init();
     const code = await fb.createRoom(myName(), cfgFromPick());
-    fb.updateMe(code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail }).catch(() => {});
+    fb.updateMe(code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail, acc: profile.data.acc }).catch(() => {});
     enterRoom(code);
   } catch (e) { toast(e.message || "No se pudo crear la sala"); }
   loading(false);
@@ -481,7 +504,7 @@ async function joinRoom(code) {
   try {
     await fb.init();
     await fb.joinRoom(code, myName());
-    fb.updateMe(code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail }).catch(() => {});
+    fb.updateMe(code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail, acc: profile.data.acc }).catch(() => {});
     enterRoom(code);
   } catch (e) { $("#joinErr").textContent = e.message || "No se pudo entrar"; }
   loading(false);
@@ -532,7 +555,7 @@ function buildRoster(r) {
   for (const [u, v] of humansOf(r)) {
     let t = v.team || 0;
     if (teams[t].length >= 3) t = 1 - t;
-    if (teams[t].length < 3) teams[t].push({ uid: u, name: v.name || "Jugador", human: true, char: v.char || null, chairSkin: chairOf(v.chair), fx: v.fx || "confeti", trail: v.trail || "ninguna" });
+    if (teams[t].length < 3) teams[t].push({ uid: u, name: v.name || "Jugador", human: true, char: v.char || null, chairSkin: chairOf(v.chair), fx: v.fx || "confeti", trail: v.trail || "ninguna", acc: v.acc || null });
   }
   const names = [...BOT_NAMES];
   const cfg = (r && r.cfg) || {};
@@ -581,6 +604,7 @@ function onRoom(r) {
     }
   }
   if (current === "lobby") renderLobby(r);
+  paintRematch(r);
 }
 
 function renderLobby(r) {
@@ -660,6 +684,7 @@ function hostStart(tourState) {
     arena: resolve(cfg.arena || "random", Object.keys(ARENAS)),
     minutes: cfg.minutes || 3,
     rules: cfg.rules || "clasico",
+    events: cfg.events !== false,
     roster: buildRoster(r),
     names: teamNamesOf(cfg.names),
   };
@@ -669,6 +694,8 @@ function hostStart(tourState) {
 $("#btnStart").addEventListener("click", () => hostStart(null));
 
 async function startOnline(r) {
+  $("#mdl-end").classList.remove("show");
+  room.votedRematch = false;
   await ensureAssets();
   const st = r.start;
   const isHost = r.host === fb.uid;
@@ -677,7 +704,7 @@ async function startOnline(r) {
   if (isHost) session.connect(st.roster.filter((p) => p.human && p.uid !== fb.uid).map((p) => p.uid));
   const s = session;
   session = null; // launchGame llama a stopGame(): guardar la sesión nueva aparte
-  launchGame({ mode, sport: st.sport, arena: st.arena, roster: st.roster, minutes: st.minutes, rules: st.rules || "clasico", difficulty: "normal", myUid: fb.uid, session: s,
+  launchGame({ mode, sport: st.sport, arena: st.arena, roster: st.roster, minutes: st.minutes, rules: st.rules || "clasico", events: st.events !== false, difficulty: "normal", myUid: fb.uid, session: s,
     teamNames: st.names, tour: st.tour || null, tourLabel: st.tour ? `TORNEO ${st.tour.round}/${st.tour.n}` : "" });
   session = s;
   $("#chatBadge").classList.remove("show"); unread = 0;
@@ -804,7 +831,7 @@ function paintCoins() { $$(".coinsVal").forEach((e) => (e.textContent = profile.
 paintCoins();
 profile.onChange(() => {
   paintCoins();
-  if (room.code) fb.updateMe(room.code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail }).catch(() => {});
+  if (room.code) fb.updateMe(room.code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail, acc: profile.data.acc }).catch(() => {});
 });
 
 // ---------------------------------------------------------------- tienda
@@ -812,9 +839,9 @@ let shopTab = "char", shopSel = null, shopView = null;
 const shopItems = () => shopTab === "char"
   ? [{ id: "clasico", nombre: "Muñeco Clásico", precio: 0, desc: "El de toda la vida, ligero para cualquier teléfono" }, ...assets.chars.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio || 0, desc: c.precio ? "Personaje 3D animado" : "Personaje 3D animado · gratis" }))]
   : shopTab === "chair" ? [...CHAIRS.map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc, color: c.frame })), ...assets.chairs.map((c) => ({ id: c.id, nombre: c.nombre, precio: c.precio, desc: "Silla 3D · el cojín toma el color de tu equipo", model: true }))].sort((a, b) => a.precio - b.precio)
-  : profile.catalog(shopTab).map((c) => ({ id: c.id, nombre: c.name, precio: c.price, desc: c.desc + (c.emotes ? " · " + c.emotes.join(" ") : ""), icon: c.icon || (c.emotes && c.emotes[0]) }));
+  : profile.catalog(shopTab).map((c) => ({ id: c.id, nombre: c.name, precio: c.price, slot: c.slot, desc: (c.slot ? { cabeza: "Cabeza", cara: "Cara", cuello: "Cuello" }[c.slot] + " · " : "") + c.desc + (c.emotes ? " · " + c.emotes.join(" ") : ""), icon: c.icon || (c.emotes && c.emotes[0]) }));
 const owns = (it) => (shopTab === "char" ? (it.id === "clasico" || profile.ownsChar(it.id, it.precio)) : shopTab === "chair" ? profile.ownsChair(it.id) : profile.owns(shopTab, it.id));
-const equipped = (it) => (shopTab === "char" ? myChar() === it.id : shopTab === "chair" ? profile.data.chair === it.id : shopTab === "fx" ? profile.data.fx === it.id : shopTab === "trail" ? profile.data.trail === it.id : false);
+const equipped = (it) => (shopTab === "char" ? myChar() === it.id : shopTab === "chair" ? profile.data.chair === it.id : shopTab === "fx" ? profile.data.fx === it.id : shopTab === "trail" ? profile.data.trail === it.id : shopTab === "acc" ? Object.values(profile.data.acc || {}).includes(it.id) : false);
 async function openShop() {
   show("shop");
   if (!assets.ready) { loading(true, "Cargando tienda…"); await Promise.race([assets.load(), new Promise((r) => setTimeout(r, 12000))]); loading(false); }
@@ -828,7 +855,7 @@ $$(".shop-tabs [data-shop]").forEach((b) => b.addEventListener("click", () => {
   $$(".shop-tabs [data-shop]").forEach((x) => x.classList.toggle("sel", x === b));
   renderShop();
 }));
-const KIND_LABEL = { char: "PERSONAJE", chair: "SILLA", fx: "EFECTO DE GOL", trail: "ESTELA", pack: "PACK DE EMOTES" };
+const KIND_LABEL = { char: "PERSONAJE", chair: "SILLA", acc: "ACCESORIO", fx: "EFECTO DE GOL", trail: "ESTELA", pack: "PACK DE EMOTES" };
 function renderShop() {
   const items = shopItems();
   if (!shopSel || !items.find((i) => i.id === shopSel)) shopSel = (items.find(equipped) || items[0]).id;
@@ -854,7 +881,8 @@ function renderShop() {
     : `Tienes 💵 <b>${coins.toLocaleString("es")}</b>`;
   const btn = $("#shopBtn");
   btn.disabled = false;
-  if (equipped(it)) { btn.textContent = "✔ EQUIPADO"; btn.disabled = true; }
+  if (equipped(it) && shopTab === "acc") btn.textContent = "QUITAR";
+  else if (equipped(it)) { btn.textContent = "✔ EQUIPADO"; btn.disabled = true; }
   else if (owns(it)) { btn.textContent = shopTab === "pack" ? "✔ YA ES TUYO" : "EQUIPAR"; btn.disabled = shopTab === "pack"; }
   else if (coins >= it.precio) btn.textContent = `COMPRAR 💵 ${it.precio.toLocaleString("es")}`;
   else { btn.textContent = `TE FALTAN 💵 ${(it.precio - coins).toLocaleString("es")}`; btn.disabled = true; }
@@ -875,7 +903,7 @@ $("#shopBtn").addEventListener("click", () => {
     profile.checkShopAchievements().forEach((a) => toast(`🏅 Logro: ${a.name} (+${a.reward} 💵)`, 3500));
   }
   if (extra) profile.equipItem(kind, it.id); else profile.equip(kind, it.id);
-  if (room.code) fb.updateMe(room.code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail }).catch(() => {});
+  if (room.code) fb.updateMe(room.code, { char: myChar(), chair: profile.data.chair, fx: profile.data.fx, trail: profile.data.trail, acc: profile.data.acc }).catch(() => {});
   paintCoins(); paintEmotes();
   if (kind === "chair") [...thumbCache.keys()].forEach((k) => k.startsWith("char|") && thumbCache.delete(k));
   renderShop();
@@ -885,7 +913,7 @@ $("#shopBtn").addEventListener("click", () => {
 const thumbCache = new Map();
 let thumbR = null, thumbBusy = false;
 const thumbKey = (it) => (shopTab === "char" ? `char|${it.id}|${profile.data.chair}` : shopTab === "chair" ? `chair|${it.id}` : null);
-function buildModel(charId, chairId, withChar) {
+function buildModel(charId, chairId, withChar, acc = profile.data.acc) {
   const g = new THREE.Group();
   const { chair } = makeChair(0, chairOf(chairId));
   g.add(chair);
@@ -894,6 +922,7 @@ function buildModel(charId, chairId, withChar) {
     const useCustom = charId !== "clasico" && assets.getChar(charId);
     ch = useCustom ? makeCustomCharacter(0, charId, 0x2f78c6) : makeCharacter(0, 0, 10);
     const root = new THREE.Group(); root.add(ch.person); g.add(root);
+    dressCharacter(ch, acc);
   }
   return { g, ch };
 }
@@ -997,7 +1026,9 @@ function updateShopView() {
   if (flat) { const it = shopItems().find((i) => i.id === shopSel); $("#shopBig").textContent = it ? it.icon || "✨" : ""; return; }
   const charId = shopTab === "char" ? shopSel : myChar();
   const chairId = shopTab === "chair" ? shopSel : profile.data.chair;
-  const { g, ch } = buildModel(charId, chairId, true);
+  let acc = profile.data.acc;
+  if (shopTab === "acc") { const it = shopItems().find((i) => i.id === shopSel); if (it) acc = { ...(acc || {}), [it.slot]: it.id }; }
+  const { g, ch } = buildModel(charId, chairId, true, acc);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   H.add(g);
   shopView.ch = ch;
@@ -1269,4 +1300,4 @@ setTimeout(() => fb.init().then(async () => {
 }).catch(() => {}), 3000);
 
 // para pruebas
-window.__ofc = { get game() { return game; }, room, startSolo, pick, Game, hud };
+window.__ofc = { get game() { return game; }, get shop() { return shopView; }, room, startSolo, pick, Game, hud };
