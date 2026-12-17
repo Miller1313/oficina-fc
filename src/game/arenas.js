@@ -467,6 +467,11 @@ export function buildArena(scene, id, quality, opts = {}) {
     if (quality === "baja") rg.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     return { group, cfg: a, track, update(t, dt) { for (const f of dyn) f(t, dt); } };
   }
+  if (opts.bare) {
+    // el deporte construye su propio mundo (curling en la azotea)
+    scene.add(group);
+    return { group, cfg: a, track: null, update(t, dt) { for (const f of dyn) f(t, dt); } };
+  }
   courtShell(group, a);
   if (id === "azotea") buildAzotea(group, dyn, scene);
   else if (id === "servidores") buildServidores(group, dyn);

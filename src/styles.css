@@ -667,3 +667,4 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
 .tile.retos .nav-badge{position:absolute !important;top:8px;right:10px;margin:0}
 .tiles-col .tile .tile-txt{flex:1 1 auto;min-width:0}
 .brand-logo{height:clamp(54px,17vh,82px)}
+.lay-arco #skExtra{right:0;bottom:178px}

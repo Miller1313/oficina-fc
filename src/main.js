@@ -129,7 +129,7 @@ bindChips("#setVib", () => (settings.vibration ? "1" : "0"), (v) => { settings.v
 const pick = { sport: "random", arena: "random", minutes: 3, diff: "normal", rules: "clasico", format: "partido", names: store.get("teamNames", ["", ""]) };
 let setupMode = "solo";
 let story = null; // nivel del modo historia en curso
-const NEW_SPORTS = ["carrera", "bandera", "bolos"];
+const NEW_SPORTS = ["boxeo", "sumo", "almohadas", "beisbol", "golf", "curling", "ligas"];
 function renderSetupCards() {
   const sc = $("#sportCards");
   sc.innerHTML = `<div class="card" data-v="random"><div class="em">🎲</div><b>ALEATORIO</b></div>` +
@@ -292,7 +292,13 @@ async function goImmersive() {
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch {}
 }
 
-function launchGame(opts) {
+async function launchGame(opts) {
+  // boxeo y almohadas: personajes 3D de pie con sus animaciones
+  if (["boxeo", "almohadas"].includes(opts.sport)) {
+    loading(true, "Cargando animaciones…");
+    await Promise.race([Promise.all([assets.load(), assets.loadPack("boxeo"), assets.loadPack("almohadas")]), new Promise((r) => setTimeout(r, 25000))]);
+    loading(false);
+  }
   stopGame();
   hud.reset();
   $("#mdl-end").classList.remove("show");
@@ -378,7 +384,7 @@ function onGameEnd(r) {
   $("#endSub").textContent = r.winner === -1 ? "Nadie se lleva el expediente" : `Gana ${TN[r.winner]} · ${SPORTS[r.sport] ? SPORTS[r.sport].name : ""}`;
   $(".es.blue small").textContent = TN[0]; $(".es.red small").textContent = TN[1];
   $("#endB").textContent = r.blue; $("#endR").textContent = r.red;
-  const label = { dodgeball: "QUEMADOS", basketball: "PUNTOS", volleyball: "PUNTOS", carrera: "CARRERAS GANADAS", bandera: "BANDERAS CAPTURADAS", bolos: "PAPELERAS TUMBADAS" }[r.sport] || "GOLES";
+  const label = { dodgeball: "QUEMADOS", basketball: "PUNTOS", volleyball: "PUNTOS", carrera: "CARRERAS GANADAS", bandera: "BANDERAS CAPTURADAS", bolos: "PAPELERAS TUMBADAS", boxeo: "GOLPES CONECTADOS", almohadas: "ALMOHADAZOS", beisbol: "CARRERAS", golf: "HOYOS", curling: "PUNTOS", ligas: "PUNTOS DE TIRO", sumo: "GOLES" }[r.sport] || "GOLES";
   const list = (r.scorers || []).filter((x) => r.sport !== "royale");
   $("#endScorers").innerHTML = list.length
     ? `<div class="sh">${label}</div>` + list.map((x, i) => `<span class="sc ${i === 0 ? "mvp" : ""}"><i style="background:${x.team === 0 ? "#58b4fa" : "#ff7e7e"}"></i>${i === 0 ? "⭐ " : ""}${esc(x.name)} · ${x.goals}</span>`).join("")

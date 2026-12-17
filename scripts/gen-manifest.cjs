@@ -38,6 +38,9 @@ const sillas = files("sillas").map((f) => {
 });
 personajes.sort((a, b) => a.precio - b.precio || a.nombre.localeCompare(b.nombre));
 sillas.sort((a, b) => a.precio - b.precio || a.nombre.localeCompare(b.nombre));
-const out = { personajes, sillas, animaciones: files("animaciones").map((f) => `animaciones/${f}`) };
+// paquetes de animaciones de pie (se cargan solo al jugar ese deporte)
+const paquetes = {};
+for (const k of ["boxeo", "almohadas"]) paquetes[k] = files("animaciones/" + k).map((f) => `animaciones/${k}/${f}`);
+const out = { personajes, sillas, animaciones: files("animaciones").map((f) => `animaciones/${f}`), paquetes };
 fs.writeFileSync(path.join(pub, "modelos.json"), JSON.stringify(out, null, 2));
 console.log("modelos.json:", personajes.length, "personajes,", sillas.length, "sillas,", out.animaciones.length, "animaciones");

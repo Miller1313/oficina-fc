@@ -43,6 +43,15 @@ class SoundFX {
     if (!this.ctx || !this.enabled) return;
     switch (type) {
       case "kick": this.tone("triangle", 160, 48, 0.14, 0.35); this.noise(0.06, 0.15, 900); break;
+      case "punch": this.tone("sine", 140, 45, 0.16, 0.45); this.noise(0.09, 0.35, 900, 0.8); break;
+      case "block": this.tone("triangle", 260, 120, 0.09, 0.25); this.noise(0.05, 0.12, 2200); break;
+      case "swoosh": this.noise(0.18, 0.14, 1600, 0.6, 0, 0.06); break;
+      case "bell": for (let i = 0; i < 3; i++) { this.tone("sine", 1180, 1150, 0.6, 0.22, "exp", i * 0.22); this.tone("sine", 2420, 2380, 0.4, 0.08, "exp", i * 0.22); } break;
+      case "pop": this.tone("square", 620, 1240, 0.06, 0.14); this.noise(0.05, 0.15, 3000); break;
+      case "putt": this.tone("triangle", 520, 380, 0.06, 0.22); break;
+      case "cup": this.tone("sine", 660, 990, 0.12, 0.2, "lin"); this.tone("sine", 990, 1320, 0.18, 0.16, "lin", 0.12); break;
+      case "bat": this.tone("triangle", 900, 300, 0.09, 0.35); this.noise(0.08, 0.3, 2600, 1.4); break;
+      case "pillow": this.noise(0.22, 0.28, 500, 0.5, 0, 0.02); this.tone("sine", 160, 90, 0.12, 0.15); break;
       case "volley": this.tone("sine", 250, 110, 0.11, 0.32); this.noise(0.05, 0.12, 1800); break;
       case "slap": this.tone("sawtooth", 320, 75, 0.11, 0.25); this.noise(0.07, 0.25, 2500, 1.2); break;
       case "bounce": this.tone("sine", 190, 95, 0.08, 0.18); break;

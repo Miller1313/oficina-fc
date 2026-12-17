@@ -85,3 +85,11 @@ Igual que los personajes, pero en la carpeta `public/sillas/`:
 El juego acomoda cada silla automáticamente: la gira para que el respaldo quede atrás, la escala para que el
 cojín quede a la altura del personaje, la apoya en el piso y tiñe la tela del asiento con el color del equipo.
 Recomendado: sillas low poly (menos de 5.000 triángulos, menos de 3 MB).
+
+## Animaciones de pie (boxeo y guerra de almohadas)
+
+- `public/animaciones/boxeo/`: guardia, jab, recto, gancho, upper, blockleft, head_hit, hit_to_body,
+  adelante1/2, atras1, izquierda, derecha, caida, knocked1/2, levantarse, victory1/2, defeat.
+  Las que terminan en 1 y 2 se reparten entre los personajes (unos usan la 1 y otros la 2).
+- `public/animaciones/almohadas/`: sube aquí el golpe con almohada (Mixamo, de pie, "In Place").
+  El nombre da igual (por ejemplo `almohadazo.fbx`); si la carpeta está vacía se usa el gancho del boxeo.

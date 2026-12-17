@@ -42,6 +42,32 @@ export const assets = {
   chairs: [],         // sillas 3D propias (public/sillas)
   chairPromise: null,
   getChair(id) { return this.chairs.find((c) => c.id === id) || null; },
+  // paquetes de animaciones de pie (boxeo, almohadas…): nombre del archivo -> animación
+  packs: {}, packData: {},
+  loadPack(name) {
+    if (this.packs[name]) return this.packs[name];
+    this.packs[name] = (async () => {
+      const out = {};
+      try {
+        const res = await fetch("./modelos.json", { cache: "no-cache" });
+        const m = await res.json();
+        for (const url of (m.paquetes && m.paquetes[name]) || []) {
+          try {
+            const { scene, animations } = await loadFile(url);
+            if (!animations || !animations.length) continue;
+            const clip = animations[0];
+            clip.name = name + ":" + url.split("/").pop().replace(/\.[a-z]+$/i, "").toLowerCase();
+            clip.userData = { rig: scene };
+            lockRoot(clip);
+            out[clip.name.split(":")[1]] = clip;
+          } catch (e) { console.warn("anim", url, e); }
+        }
+      } catch (e) { console.warn("paquete", name, e); }
+      this.packData[name] = out;
+      return out;
+    })();
+    return this.packs[name];
+  },
   // las sillas se cargan siempre (aunque se usen los muñecos clásicos)
   loadChairs() {
     if (this.chairPromise) return this.chairPromise;
@@ -395,7 +421,7 @@ export function makeCustomCharacter(team, charId, teamHex) {
   let runA = null;
   if (C.run && idleA) { runA = mixer.clipAction(C.run); runA.setEffectiveWeight(0); runA.play(); }
   const cb = canonBones(model);
-  const custom = { headR: tpl.headR || 0.24, headOff: tpl.headOff || { x: 0, y: 0.24, z: 0 }, accHead: null, accNeck: null, model, holder, bones, bind, mixer, idleA, runA, runW: 0, lift: 0, feet: [cb.lfoot, cb.rfoot].filter(Boolean), head: cb.head, neck: cb.neck || cb.spine2, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false, clips: tpl.clips };
+  const custom = { tpl, headR: tpl.headR || 0.24, headOff: tpl.headOff || { x: 0, y: 0.24, z: 0 }, accHead: null, accNeck: null, model, holder, bones, bind, mixer, idleA, runA, runW: 0, lift: 0, feet: [cb.lfoot, cb.rfoot].filter(Boolean), head: cb.head, neck: cb.neck || cb.spine2, actions, cur: null, curEnd: 0, hasIdle: !!C.idle, fitted: false, clips: tpl.clips };
   return { person, torso, head, arms, legs, stickGroup, custom };
 }
 
@@ -416,6 +442,22 @@ const AY = new THREE.Vector3(0, 1, 0);
 export function updateCustom(v, dt, now, state) {
   const c = v.custom;
   if (!c) return;
+  if (c.external) {
+    c.mixer.update(dt);
+    const r = c.holder;
+    if (!c.fitted) { c.fitY = 0; c.fitted = true; r.position.set(0, 0, 0); }
+    r.position.y = c.fitY + c.lift;
+    r.updateMatrixWorld(true);
+    if (c.feet.length && r.parent) {
+      let low = Infinity;
+      for (const f of [...c.feet, c.head, c.bones.hips]) if (f) low = Math.min(low, r.parent.worldToLocal(f.getWorldPosition(new THREE.Vector3())).y - (f === c.head ? 0.15 : f === c.bones.hips ? 0.12 : 0));
+      const floorL = r.parent.worldToLocal(new THREE.Vector3(0, FLOOR_Y + 0.03, 0)).y;
+      // solo se sube/baja según el pie más bajo, sin pegarse al piso en los saltos de la animación
+      c.lift = THREE.MathUtils.lerp(c.lift, c.lift + (floorL - low), Math.min(1, dt * (c.groundFast ? 30 : 12)));
+    }
+    followAccessories(c, v);
+    return;
+  }
   if (c.cur && now >= c.curEnd) { c.cur.fadeOut(0.35); c.idleA.reset().fadeIn(0.35).play(); c.cur = null; }
   // correr: cuando se cae y va a buscar la silla
   if (c.runA) {
@@ -544,4 +586,28 @@ function followAccessories(c, v) {
   const o = c.headOff;
   if (c.accHead && c.head) { P.worldToLocal(c.head.getWorldPosition(_hv)); c.accHead.position.set(_hv.x + o.x, _hv.y + o.y, _hv.z + o.z); }
   if (c.accNeck && c.head) { P.worldToLocal(c.head.getWorldPosition(_hv)); c.accNeck.position.set(_hv.x + o.x, _hv.y - c.headR * 0.5, _hv.z + o.z + c.headR * 0.95); }
+}
+
+// animación lista para el esqueleto de este personaje (se adapta una vez y se guarda)
+export function clipFor(c, clip) {
+  if (!c || !clip) return null;
+  if (clipFits(clip, c.model)) return clip;
+  const tpl = c.tpl;
+  if (!tpl) return null;
+  tpl._rt = tpl._rt || new Map();
+  if (!tpl._rt.has(clip)) {
+    let r = null;
+    try {
+      const from = assets.srcRig && clipFits(clip, assets.srcRig) ? assets.srcRig : clip.userData && clip.userData.rig ? SkeletonUtils.clone(clip.userData.rig) : null;
+      if (from) r = retargetClip(clip, from, SkeletonUtils.clone(tpl.src));
+    } catch (e) { console.warn("retarget", e); }
+    tpl._rt.set(clip, r);
+  }
+  return tpl._rt.get(clip);
+}
+// modo "de pie": otro sistema maneja las animaciones; aquí solo se apoyan los pies en el piso
+export function setStanding(v, on) {
+  const c = v.custom; if (!c) return;
+  c.external = on;
+  if (on) { if (c.idleA) c.idleA.stop(); if (c.runA) c.runA.stop(); for (const a of Object.values(c.actions || {})) a.stop && a.stop(); c.cur = null; }
 }

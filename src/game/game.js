@@ -3,6 +3,7 @@ import { sfx, vibrate } from "../audio.js";
 import { makeCharacter, makeChair, makeBalls, makeCart, buildGoalFrame, buildHoop, buildVolleyNet, VOLLEY_NET_TOP, VOLLEY_NET_BOTTOM, TEAM, mesh, dressCharacter } from "./models.js";
 import { buildArena } from "./arenas.js";
 import { TRACK_W, LAPS, nearestIdx } from "./racetrack.js";
+import { createMode, MODE_SPORTS, MODE_TARGET } from "./modes/index.js";
 import { assets, makeCustomCharacter, playCustomClip, updateCustom } from "./assets.js";
 import { makeCourtTexture, createBarCanvas, drawBar, makeNameTag, emojiTex } from "./textures.js";
 
@@ -26,7 +27,9 @@ export const RULES = {
 export const EMOTES = ["😂", "🔥", "😡", "👏", "😱", "🤝", "💪", "🥱", "🎉", "🥳", "💃", "🕺", "☕", "📎", "🖨️", "💼", "🇻🇪", "🥟", "🤙", "🫡"];
 const TARGET = { football: 5, hockey: 5, handball: 7, basketball: 15, volleyball: 11, dodgeball: 5, royale: 5, carrera: 3, bandera: 3, bolos: 15 };
 const HELD = ["basketball", "handball", "dodgeball", "bolos"];
-const NOBALL = ["royale", "carrera", "bandera"];
+Object.assign(SPORTS, MODE_SPORTS);
+Object.assign(TARGET, MODE_TARGET);
+const NOBALL = ["royale", "carrera", "bandera", ...Object.keys(MODE_SPORTS)];
 // eventos aleatorios de oficina (duran unos segundos)
 const EVENTS = [
   { id: "apagon", name: "🔦 ¡SE FUE LA LUZ!", sub: "Juega a oscuras", t: 11 },
@@ -92,7 +95,7 @@ export class Game {
     this.minutes = opts.minutes || 3;
     this.diff = opts.difficulty || "normal";
     this.rules = opts.rules || "clasico";
-    this.eventsOn = opts.events !== false;
+    this.eventsOn = opts.events !== false && !MODE_SPORTS[this.sport];
     this.ev = null; this.evNext = 28 + Math.random() * 14; this.evVis = 0; this.windX = 0; this.windZ = 0;
     this.tn = (opts.teamNames || ["AZUL", "ROJO"]).map((x, i) => (String(x || "").trim().slice(0, 12).toUpperCase() || (i ? "ROJO" : "AZUL")));
     TN = this.tn;
@@ -113,8 +116,8 @@ export class Game {
     this.seenEvents = new Set();
     this.keys = {};
     this.stick = { x: 0, z: 0 };
-    this.pending = { act: 0, boost: 0, turbo: 0, magnet: 0, chaos: 0, pass: 0 };
-    this.counters = { a: 0, b: 0, t: 0, m: 0, c: 0, p: 0, e: 0, r: 0 };
+    this.pending = { act: 0, boost: 0, turbo: 0, magnet: 0, chaos: 0, pass: 0, extra: 0 };
+    this.counters = { a: 0, b: 0, t: 0, m: 0, c: 0, p: 0, e: 0, r: 0, x: 0 };
     this.emoteIdx = 0;
     this.snapSeq = 0;
     this.lastSnapSent = 0;
@@ -125,7 +128,8 @@ export class Game {
     this.shake = 0;
 
     this.setupRenderer();
-    this.arena = buildArena(this.scene, opts.arena || "oficina", this.settings.quality, { race: this.sport === "carrera" });
+    this.M = createMode(this);
+    this.arena = buildArena(this.scene, opts.arena || "oficina", this.settings.quality, { race: this.sport === "carrera", bare: !!(this.M && this.M.ownWorld) });
     this.track = this.arena.track || null;
     this.applyArenaLights();
     this.setupCourt();
@@ -211,7 +215,7 @@ export class Game {
     const floor = new THREE.Mesh(new THREE.BoxGeometry(36, 0.24, 22), this.floorMat);
     floor.position.set(0, -0.4, 0);
     floor.receiveShadow = true;
-    if (!this.track) this.scene.add(floor);
+    if (!this.track && !(this.M && this.M.hideFloor)) this.scene.add(floor);
 
     this.structures = new THREE.Group();
     this.scene.add(this.structures);
@@ -229,6 +233,8 @@ export class Game {
       this.hoops.push(buildHoop(this.structures, -17, -1), buildHoop(this.structures, 17, 1));
     } else if (this.sport === "volleyball") {
       buildVolleyNet(this.structures);
+    } else if (this.M) {
+      this.M.build();
     } else if (this.sport === "bandera") {
       this.buildFlags();
     } else if (this.sport === "bolos") {
@@ -616,8 +622,13 @@ export class Game {
       if (e.code === "Digit1" || e.code === "KeyQ") this.press("turbo");
       if (e.code === "Digit2" || e.code === "KeyE") this.press("magnet");
       if (e.code === "Digit3" || e.code === "KeyR") this.press("chaos");
+      if (e.code === "Digit4" || e.code === "KeyT") this.press("extra");
     };
-    this.onKeyUp = (e) => { this.keys[e.code] = false; if (e.code === "Space" || e.code === "KeyJ") this.actionUp(); };
+    this.onKeyUp = (e) => {
+      this.keys[e.code] = false;
+      if (e.code === "Space" || e.code === "KeyJ") this.actionUp();
+      if (this.M && this.M.holdBoost && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyK")) this.press("boost");
+    };
     addEventListener("keydown", this.onKeyDown);
     addEventListener("keyup", this.onKeyUp);
   }
@@ -627,7 +638,7 @@ export class Game {
     if (!this.local) return;
     if (what === "act") this.actPow = pw;
     if (this.mode === "client") {
-      const map = { act: "a", boost: "b", turbo: "t", magnet: "m", chaos: "c", pass: "p" };
+      const map = { act: "a", boost: "b", turbo: "t", magnet: "m", chaos: "c", pass: "p", extra: "x" };
       this.counters[map[what]]++;
       this.sendInput(true);
     } else this.pending[what]++;
@@ -635,6 +646,7 @@ export class Game {
   // botón de acción: si tienes el balón, mantenerlo presionado carga un tiro especial
   canCharge() {
     const p = this.local;
+    if (this.M) return this.M.canCharge(p);
     if (!p || !p.active || p.state !== "seated" || this.phase !== "PLAYING") return false;
     if (["volleyball", ...DASH].includes(this.sport)) return false;
     if (HELD.includes(this.sport)) return this.ballHolder === p;
@@ -663,6 +675,11 @@ export class Game {
     let az = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0) + this.stick.z;
     const m = Math.hypot(ax, az);
     if (m > 1) { ax /= m; az /= m; }
+    // modos con cámara que gira (boxeo): el joystick va según la cámara
+    if (this.M && this.M.camRelative && this.camera) {
+      const d = this.camera.getWorldDirection(new THREE.Vector3()); const fl = Math.hypot(d.x, d.z) || 1, bx = d.x / fl, bz = d.z / fl;
+      return { ax: -bz * ax + bx * -az, az: bx * ax + bz * -az };
+    }
     // en la carrera la cámara va detrás del jugador: "arriba" en el joystick es siempre hacia donde mira la cámara
     if (this.track && this.chase) {
       const fl = Math.hypot(this.chase.fx, this.chase.fz) || 1, bx = this.chase.fx / fl, bz = this.chase.fz / fl;
@@ -686,6 +703,7 @@ export class Game {
     act("c", () => this.triggerSkill(p, "chaos"));
     act("p", () => this.performPass(p, 0.45));
     act("r", () => this.skipRound());
+    act("x", () => this.M && this.M.input(p, "extra"));
     act("e", () => this.emit("em", { i: p.idx, e: clamp(inp.ei | 0, 0, EMOTES.length - 1) }));
   }
   sendInput(force = false) {
@@ -760,6 +778,12 @@ export class Game {
 
   // ------------------------------------------------------------------ plantilla por etapa
   activeFor(stage) {
+    if (this.M && this.M.perTeam < 3) {
+      const act = this.players.map(() => false);
+      for (const t of [0, 1]) this.players.filter((p) => p.team === t && !p.empty).sort((a, b) => (b.human ? 1 : 0) - (a.human ? 1 : 0) || a.slot - b.slot).slice(0, this.M.perTeam).forEach((p) => { act[p.idx] = true; });
+      return act;
+    }
+    if (this.M) return this.players.map((p) => !p.empty);
     const act = this.players.map((p) => !p.empty);
     if (stage === 0) return act;
     if (this.mode === "solo") {
@@ -805,6 +829,14 @@ export class Game {
     this.vTeam = -1; this.vCount = 0; this.vLast = null; this.vLastHit = -10;
     this.players.forEach((p) => { p.out = false; p.holdT = 0; });
     this.passTo = null; this.passT = 0; this.dLive = null;
+    if (this.M) {
+      this.server = null;
+      this.phase = "PLAYING";
+      this.ballPos.set(0, -5, 0); this.prevBall.copy(this.ballPos);
+      this.M.reset();
+      this.beginCount();
+      return;
+    }
     if (this.sport === "carrera" && this.track) {
       const T = this.track;
       // parrilla: filas de dos detrás de la meta, mezclando equipos
@@ -954,11 +986,13 @@ export class Game {
 
   // ------------------------------------------------------------------ habilidades
   triggerBoost(p) {
+    if (this.M) return this.M.input(p, "boost");
     if (p.state !== "seated" || p.boostT > 0 || p.boostCd > 0 || this.phase === "END") return;
     p.boostT = 5; p.boostCd = 10 * (this.rules === "caos" ? 0.5 : 1);
     if (p.human) { this.emit("s", { n: "turbo" }); if (p.isLocal) this.hud.mini("¡IMPULSO! (5s)", 800); }
   }
   triggerSkill(p, name) {
+    if (this.M) return this.M.input(p, name);
     if (p.state !== "seated" || p.cd[name] > 0 || this.phase === "END" || this.phase === "COUNT") return;
     p.cd[name] = CD_MAX[name] * this.cdMul;
     if (name === "turbo") { p.turboT = 3.2; this.emit("s", { n: "turbo" }); this.emit("b", { text: `⚡ TURBO · ${p.name}`, d: 800, s: 1 }); }
@@ -1111,6 +1145,7 @@ export class Game {
   }
 
   botInput(p, dt) {
+    if (this.M) return this.M.bot(p, dt) || { ax: 0, az: 0 };
     if (this.phase !== "PLAYING") return { ax: 0, az: 0, boost: false };
     if (this.sport === "volleyball") return this.volleyBot(p);
     if (this.sport === "dodgeball") return this.dodgeBot(p, dt);
@@ -1258,6 +1293,7 @@ export class Game {
   }
 
   performPass(p, extraReach = 0) {
+    if (this.M) return this.M.input(p, "pass");
     if (p.state !== "seated" || this.phase !== "PLAYING" || this.sport === "royale") return false;
     if (this.sport === "volleyball") { this.performAction(p, extraReach, true); return true; }
     const held = HELD.includes(this.sport);
@@ -1363,6 +1399,7 @@ export class Game {
   }
 
   performAction(p, extraReach = 0, forcePass = false, pw = null) {
+    if (this.M) return this.M.input(p, "act", pw);
     if (p.state !== "seated" || this.phase === "END" || this.phase === "GOAL" || this.phase === "COUNT" || p.out) return;
     if (pw === null) pw = p.human ? 0 : (Math.random() < 0.12 ? 1 : 0.25);
     const m = 1 + 0.6 * pw, special = pw >= 0.95;
@@ -1465,6 +1502,7 @@ export class Game {
 
   // ------------------------------------------------------------------ movimiento
   moveSeated(p, ax, az, dt) {
+    if (this.M && this.M.move(p, ax, az, dt)) return;
     const mag = Math.hypot(ax, az);
     const turbo = p.turboT > 0, boost = p.boostT > 0, dash = p.dashT > 0;
     p.ram = turbo || boost || dash;
@@ -1511,9 +1549,10 @@ export class Game {
     else if (p.isLocal) {
       ({ ax, az } = this.localAxes());
       while (this.pending.act > 0) { this.pending.act--; this.performAction(p, 0, false, this.actPow || 0); }
-      if (this.pending.boost > 0) { this.pending.boost = 0; this.triggerBoost(p); }
+      while (this.pending.boost > 0) { this.pending.boost--; this.triggerBoost(p); }
       if (this.pending.pass > 0) { this.pending.pass = 0; this.performPass(p); }
-      for (const s of ["turbo", "magnet", "chaos"]) if (this.pending[s] > 0) { this.pending[s] = 0; this.triggerSkill(p, s); }
+      for (const s of ["turbo", "magnet", "chaos"]) while (this.pending[s] > 0) { this.pending[s]--; this.triggerSkill(p, s); }
+      while (this.pending.extra > 0) { this.pending.extra--; if (this.M) this.M.input(p, "extra"); }
     } else if (p.human) {
       if (performance.now() - p.netT < 1500) { ax = p.net.ax; az = p.net.az; }
     } else {
@@ -1531,6 +1570,7 @@ export class Game {
 
   // ------------------------------------------------------------------ física del balón y choques
   physics(dt) {
+    if (this.M && this.M.noCollide) { this.M.physics(dt); return; }
     if (this.stealCd > 0) this.stealCd -= dt;
     for (const h of this.hoops) {
       if (h.swishTimer > 0) { h.swishTimer = Math.max(0, h.swishTimer - dt); const s = Math.sin(h.swishTimer * 45) * 0.14 * (h.swishTimer / 0.6); h.netGroup.rotation.set(s * 0.6, 0, s); }
@@ -1583,6 +1623,7 @@ export class Game {
       const alive = [0, 1].map((t) => this.players.filter((q) => q.active && q.team === t && !q.out).length);
       if (alive[0] === 0 || alive[1] === 0) { this.scorePoint(alive[0] === 0 ? 1 : 0, 1); return; }
     }
+    if (this.M) { this.M.physics(dt); return; }
     if (this.sport === "carrera") { this.simRace(dt); return; }
     if (this.sport === "bandera") { this.simFlags(dt); return; }
     if (this.sport === "royale") return;
@@ -1751,7 +1792,7 @@ export class Game {
     const c = this.cart;
     if ((this.sport !== "volleyball" && this.rules !== "caos") || this.phase !== "PLAYING") { if (c.active) { c.active = false; c.fading = false; } return; }
     if (!c.active) {
-      c.spawn -= this.track ? 0 : dt;
+      c.spawn -= this.track || this.M ? 0 : dt;
       if (c.spawn <= 0) {
         c.spawn = 9 + Math.random() * 4.5;
         Object.assign(c, { active: true, fading: false, fade: 0, x: (Math.random() - 0.5) * 23, z: 10, tiltX: 0, tiltZ: 0, spin: 0 });
@@ -1880,6 +1921,7 @@ export class Game {
       return;
     }
     if (this.eventsOn && this.mode !== "client") this.tickEvents(dt);
+    if (this.M && this.M.clock && this.M.clock(dt)) return;
     if (this.phase === "GOAL") {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
@@ -1931,7 +1973,7 @@ export class Game {
       r2(p.cd.turbo), r2(p.cd.magnet), r2(p.cd.chaos), r2(p.boostT), r2(p.boostCd), p.goals] : [0, p.human ? 1 : 0, p.goals]);
     const c = this.cart;
     return {
-      q: ++this.snapSeq, ph: this.phase, ct: r2(this.countT || 0), ev: this.ev ? [this.ev.id, r2(this.windX), r2(this.windZ)] : 0, bs: this.blue, rs: this.red, sec: r2(this.seconds), sg: this.stage,
+      q: ++this.snapSeq, ph: this.phase, ct: r2(this.countT || 0), md: this.M ? this.M.snap() : 0, ev: this.ev ? [this.ev.id, r2(this.windX), r2(this.windZ)] : 0, bs: this.blue, rs: this.red, sec: r2(this.seconds), sg: this.stage,
       sv: this.server ? this.server.idx : -1, vt: this.vTeam, vc: this.vCount,
       b: [r2(this.ballPos.x), r2(this.ballPos.y), r2(this.ballPos.z), r2(this.ballVel.x), r2(this.ballVel.y), r2(this.ballVel.z), this.ballHolder ? this.ballHolder.idx : -1],
       p: P,
@@ -1946,7 +1988,8 @@ export class Game {
   applySnap(s) {
     this.lastSnapRecv = performance.now();
     this.ev = s.ev ? { id: s.ev[0], t: 1 } : null; this.windX = s.ev ? s.ev[1] : 0; this.windZ = s.ev ? s.ev[2] : 0;
-    this.phase = s.ph; this.countT = s.ct || 0; this.blue = s.bs; this.red = s.rs; this.seconds = s.sec; this.stage = s.sg;
+    this.phase = s.ph; this.countT = s.ct || 0;
+    if (this.M && s.md) this.M.apply(s.md); this.blue = s.bs; this.red = s.rs; this.seconds = s.sec; this.stage = s.sg;
     this.server = s.sv >= 0 ? this.players[s.sv] : null;
     this.vTeam = s.vt; this.vCount = s.vc;
     const [bx, by, bz, bvx, bvy, bvz, hold] = s.b;
@@ -2049,6 +2092,7 @@ export class Game {
     const sp = Math.hypot(p.vx, p.vz);
     v.root.position.set(p.x, 0, p.z);
     v.root.rotation.y = p.heading;
+    const own = !!(this.M && this.M.drawPlayer(p, dt));
     if (v.arrow) { v.arrow.position.y = (v.custom ? 4.35 : 3.75) + Math.sin(t * 5) * 0.08; v.arrow.rotation.y += dt * 2; v.arrow.visible = !(p.emT > 0); }
     if (p.emT > 0) {
       p.emT -= dt;
@@ -2059,11 +2103,13 @@ export class Game {
       v.emo.material.opacity = Math.min(1, p.emT * 2);
     } else v.emo.visible = false;
     v.tag.visible = v.bar.visible = !p.out;
+    if (this.M) { if (this.M.hideBars) v.bar.visible = false; if (this.M.hideTags) v.tag.visible = false; }
     if (v.custom) updateCustom(v, dt, this.time, p.state);
     const ringPulse = p.ram || p.boostOn || p.turboOn || p.boostT > 0 || p.turboT > 0;
     v.ring.scale.setScalar(ringPulse ? 1 + Math.sin(t * 18) * 0.08 : 1);
 
-    if (p.state === "seated") {
+    if (own) { /* el modo dibuja al jugador */ }
+    else if (p.state === "seated") {
       v.chair.position.set(p.x, 0, p.z);
       v.chair.rotation.y = p.heading;
       v.chair.rotation.z = lerp(v.chair.rotation.z, clamp(-p.vx * 0.03, -0.16, 0.16), dt * 6);
@@ -2111,6 +2157,7 @@ export class Game {
         v.arms[0].shoulder.rotation.x = -run * 0.8; v.arms[1].shoulder.rotation.x = run * 0.8;
       }
     }
+    if (this.M && this.M.drawPost) this.M.drawPost(p, dt);
     // barra de equilibrio (se redibuja como máximo 10 veces por segundo)
     p.ghost = lerp(p.ghost, p.stab, Math.min(1, dt * 4.5));
     if (p.ghost < p.stab) p.ghost = p.stab;
@@ -2405,6 +2452,7 @@ export class Game {
   }
 
   updateCamera(dt, inReplay = false) {
+    if (this.M && this.M.camera(dt)) return;
     if (this.track && !inReplay) { this.updateChaseCamera(dt); return; }
     // ancho de cancha visible según el ajuste de cámara; la distancia se calcula para la pantalla del teléfono
     const W = inReplay ? 17 : { cerca: 21, media: 27, lejos: 36 }[this.settings.camera || "media"] || 27;
@@ -2437,7 +2485,7 @@ export class Game {
     if (this.charge && !this.canCharge()) this.charge = null;
     const L = this.local;
     const sec = Math.max(0, this.seconds);
-    this.hud.update({
+    const st = {
       blue: this.blue, red: this.red,
       clock: this.rules === "puntos" ? `A ${this.target}` : this.stage === 2 ? "GOL ORO" : `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}`,
       stage: this.stageLabel(),
@@ -2457,7 +2505,16 @@ export class Game {
       count: this.phase === "COUNT" ? Math.max(1, Math.ceil(this.countT)) : 0,
       charge: this.charge ? clamp((this.time - this.charge.t0 - 0.1) / 0.85, 0, 1) : 0,
       teams: this.tn,
-    });
+    };
+    if (this.M) {
+      const m = this.M.hud() || {};
+      for (const k in m) if (m[k] !== undefined && m[k] !== null) st[k] = m[k];
+      if (!m.btns) st.btns = null;
+      st.skip = false;
+      if (m.cd) st.cd = { turbo: 0, magnet: 0, chaos: 0, extra: 0, ...m.cd };
+      if (m.boostCd !== undefined) st.boostCd = m.boostCd;
+    }
+    this.hud.update(st);
   }
 
   // ------------------------------------------------------------------ bucle principal
@@ -2489,6 +2546,7 @@ export class Game {
     this.drawExtras(dt);
     this.drawTrails(dt);
     if (this.track) this.drawRaceMap();
+    if (this.M) this.M.draw(dt);
     this.drawCart(dt);
     this.drawLeaves(dt);
     this.drawConfetti(dt);
@@ -2523,6 +2581,7 @@ export class Game {
 
   destroy() {
     this.destroyed = true;
+    if (this.M) try { this.M.dispose(); } catch (e) {}
     if (this.mapCv) { this.mapCv.remove(); this.mapCv = null; }
     cancelAnimationFrame(this.raf);
     removeEventListener("resize", this.onResize);

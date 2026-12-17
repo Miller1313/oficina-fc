@@ -10,7 +10,7 @@ export function createHud() {
     boost: $("#btnBoost"), boostLbl: $("#boostLbl"), act: $("#actLbl"), pass: $("#btnPass"), passLbl: $("#passLbl"),
     skip: $("#btnSkip"), count: $("#countdown"), mini: $("#miniBanner"), replayTag: $("#replayTag"), actBtn: $("#btnAct"),
     tnB: document.querySelector(".tn.blue"), tnR: document.querySelector(".tn.red"),
-    sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos") },
+    sk: { turbo: $("#skTurbo"), magnet: $("#skMagnet"), chaos: $("#skChaos"), extra: $("#skExtra") },
   };
   const last = {};
   const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
@@ -53,22 +53,44 @@ export function createHud() {
       const bOn = s.boostT > 0, bCool = !bOn && s.boostCd > 0;
       set("bOn", bOn, (v) => el.boost.classList.toggle("active", v));
       set("bCool", bCool, (v) => el.boost.classList.toggle("cooling", v));
-      set("bTxt", bOn ? `⚡ ${s.boostT.toFixed(1)}s` : "IMPULSO", (v) => (el.boostLbl.textContent = v));
+      const B = s.btns;
+      set("bTxt", B && B.boost ? B.boost : bOn ? `⚡ ${s.boostT.toFixed(1)}s` : "IMPULSO", (v) => (el.boostLbl.textContent = v));
+      set("bBlock", !!s.boostOn, (v) => el.boost.classList.toggle("active", v || bOn));
+      // botones según el deporte (los deportes nuevos cambian nombres y ocultan los que no usan)
+      set("btns", B ? JSON.stringify(B) : "", () => {
+        const def = { turbo: ["⚡", "TURBO"], magnet: ["🧲", "IMÁN"], chaos: ["💥", "CAOS"], extra: ["💥", "PODER"] };
+        for (const k of ["turbo", "magnet", "chaos", "extra"]) {
+          const b = el.sk[k]; if (!b) continue;
+          const v = B ? B[k] : k === "extra" ? null : def[k];
+          b.style.display = v ? "" : "none";
+          if (v) { const [ic, lb] = Array.isArray(v) ? v : ["", v]; b.firstChild.nodeValue = ic; b.querySelector("small").textContent = lb; }
+        }
+        el.boost.style.display = !B || B.boost ? "" : "none";
+        el.pass.style.display = !B || B.pass ? "" : "none";
+        if (B && B.pass) el.passLbl.textContent = B.pass;
+        el.actBtn.style.display = !B || B.act ? "" : "none";
+        document.body.classList.toggle("sk4", !!(B && B.extra));
+      });
+      set("hideStab", !!s.hideStab, (v) => (el.stabBox.style.display = v ? "none" : ""));
+      set("stabLabel", s.stabLabel || "EQUILIBRIO", (v) => { const e = el.stabBox.querySelector(".stab-label"); if (e) e.textContent = v; });
       set("bCd", bCool ? s.boostCd.toFixed(1) + "s" : "", (v) => (el.boost.querySelector(".cd").textContent = v));
-      for (const k of ["turbo", "magnet", "chaos"]) {
-        const cd = s.cd[k] || 0, b = el.sk[k];
+      for (const k of ["turbo", "magnet", "chaos", "extra"]) {
+        const cd = (s.cd && s.cd[k]) || 0, b = el.sk[k];
+        if (!b) continue;
         set("c" + k, cd > 0, (v) => b.classList.toggle("cooling", v));
         set("ct" + k, cd > 0 ? cd.toFixed(1) + "s" : "", (v) => (b.querySelector(".cd").textContent = v));
         const on = k === "turbo" ? s.turboOn : k === "magnet" ? s.magnetOn : s.chaosOn;
         set("a" + k, !!on, (v) => b.classList.toggle("active", v));
       }
-      set("act", s.action, (v) => (el.act.textContent = v));
+      set("act", B && B.act ? B.act : s.action, (v) => (el.act.textContent = v));
       set("count", s.count || 0, (v) => { el.count.textContent = v || ""; el.count.classList.toggle("show", v > 0); if (v) { el.count.classList.remove("tick"); void el.count.offsetWidth; el.count.classList.add("tick"); } });
       set("skip", !!s.skip, (v) => el.skip.classList.toggle("show", v));
       set("charge", Math.round((s.charge || 0) * 20), (v) => { el.actBtn.style.setProperty("--charge", v / 20); el.actBtn.classList.toggle("charging", v > 0); el.actBtn.classList.toggle("full", v >= 19); });
       if (s.teams) { set("tnB", s.teams[0], (v) => (el.tnB.textContent = v)); set("tnR", s.teams[1], (v) => (el.tnR.textContent = v)); }
-      set("pass", !!s.pass, (v) => (el.pass.style.display = v ? "" : "none"));
-      set("passLbl", s.passLabel || "PASAR", (v) => (el.passLbl.textContent = v));
+      if (!B) {
+        set("pass", !!s.pass, (v) => (el.pass.style.display = v ? "" : "none"));
+        set("passLbl", s.passLabel || "PASAR", (v) => (el.passLbl.textContent = v));
+      } else { last.pass = undefined; last.passLbl = undefined; }
       // voleibol
       if (s.info) {
         set("vshow", true, () => (el.vHud.style.display = "flex"));
@@ -134,9 +156,12 @@ export function bindControls(getGame) {
     b.addEventListener("pointerup", rel); b.addEventListener("pointercancel", rel); b.addEventListener("pointerleave", rel);
   };
   btn("#btnBoost", "boost"); btn("#btnPass", "pass");
+  const bb = $("#btnBoost");
+  const boostUp = () => { const g = getGame(); if (g && g.M && g.M.holdBoost && bb.classList.contains("press")) g.press("boost"); };
+  bb.addEventListener("pointerup", boostUp, true); bb.addEventListener("pointercancel", boostUp, true); bb.addEventListener("pointerleave", boostUp, true);
   const act = $("#btnAct");
   act.addEventListener("pointerdown", (e) => { e.preventDefault(); act.classList.add("press"); act.setPointerCapture(e.pointerId); const g = getGame(); if (g) g.actionDown(); });
   const actUp = () => { act.classList.remove("press"); const g = getGame(); if (g) g.actionUp(); };
   act.addEventListener("pointerup", actUp); act.addEventListener("pointercancel", actUp);
-  btn("#skTurbo", "turbo"); btn("#skMagnet", "magnet"); btn("#skChaos", "chaos");
+  btn("#skTurbo", "turbo"); btn("#skMagnet", "magnet"); btn("#skChaos", "chaos"); btn("#skExtra", "extra");
 }
