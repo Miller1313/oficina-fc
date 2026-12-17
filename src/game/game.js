@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { sfx, vibrate } from "../audio.js";
 import { makeCharacter, makeChair, makeBalls, makeCart, buildGoalFrame, buildHoop, buildVolleyNet, VOLLEY_NET_TOP, VOLLEY_NET_BOTTOM, TEAM, mesh } from "./models.js";
 import { buildArena } from "./arenas.js";
+import { TRACK_W, LAPS, nearestIdx } from "./racetrack.js";
 import { assets, makeCustomCharacter, playCustomClip, updateCustom } from "./assets.js";
 import { makeCourtTexture, createBarCanvas, drawBar, makeNameTag, emojiTex } from "./textures.js";
 
@@ -12,7 +13,7 @@ export const SPORTS = {
   volleyball: { name: "VOLEIBOL", emoji: "🏐", action: "VOLEAR", radius: 0.39, minY: 0.13, desc: "3 toques, sin doble toque, ¡y cuidado con el carrito!" },
   handball: { name: "BALONMANO", emoji: "🤾", action: "LANZAR", radius: 0.36, minY: 0.12, desc: "Lleva el balón en la mano y lánzalo a la portería" },
   dodgeball: { name: "QUEMADO", emoji: "🎯", action: "LANZAR", radius: 0.36, minY: 0.12, desc: "Quema a los rivales; gana la ronda el último en pie" },
-  carrera: { name: "CARRERA", emoji: "🏁", action: "EMBESTIR", radius: 0.4, minY: 0.15, desc: "2 vueltas a la isla de escritorios; empuja a los rivales" },
+  carrera: { name: "CARRERA", emoji: "🏁", action: "EMBESTIR", radius: 0.4, minY: 0.15, desc: "Pista gigante con chicanas, turbos y obstáculos; empuja a los rivales" },
   bandera: { name: "BANDERA", emoji: "🚩", action: "EMBESTIR", radius: 0.4, minY: 0.15, desc: "Roba la bandera rival y llévala a tu base" },
   bolos: { name: "BOLOS", emoji: "🎳", action: "LANZAR", radius: 0.42, minY: 0.2, desc: "Tumba las papeleras del rival lanzando la bola" },
   royale: { name: "SILLA ROYALE", emoji: "💥", action: "EMBESTIR", radius: 0.4, minY: 0.15, desc: "Sin balón: tumba a todos los rivales para ganar la ronda" },
@@ -27,8 +28,6 @@ const TARGET = { football: 5, hockey: 5, handball: 7, basketball: 15, volleyball
 const HELD = ["basketball", "handball", "dodgeball", "bolos"];
 const NOBALL = ["royale", "carrera", "bandera"];
 const DASH = ["royale", "carrera", "bandera"];
-const WP = [[0, 7], [11.5, 7.4], [14.2, 0], [11.5, -7.4], [0, -7], [-11.5, -7.4], [-14.2, 0], [-11.5, 7.4]];
-const LAPS = 2;
 function pinLayout(t) {
   const out = [], sx = t === 0 ? -1 : 1, x0 = sx * 12.2;
   let k = 0;
@@ -114,7 +113,8 @@ export class Game {
     this.shake = 0;
 
     this.setupRenderer();
-    this.arena = buildArena(this.scene, opts.arena || "oficina", this.settings.quality);
+    this.arena = buildArena(this.scene, opts.arena || "oficina", this.settings.quality, { race: this.sport === "carrera" });
+    this.track = this.arena.track || null;
     this.applyArenaLights();
     this.setupCourt();
     this.setupObjects();
@@ -186,6 +186,8 @@ export class Game {
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
     this.scene.add(key);
+    this.keyLight = key; this.keyOff = new THREE.Vector3(...a.key[2]);
+    if (this.track) { this.scene.add(key.target); Object.assign(key.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22 }); }
     const rim = new THREE.DirectionalLight(a.rim[0], a.rim[1]);
     rim.position.set(...a.rim[2]);
     this.scene.add(rim);
@@ -196,7 +198,7 @@ export class Game {
     const floor = new THREE.Mesh(new THREE.BoxGeometry(36, 0.24, 22), this.floorMat);
     floor.position.set(0, -0.4, 0);
     floor.receiveShadow = true;
-    this.scene.add(floor);
+    if (!this.track) this.scene.add(floor);
 
     this.structures = new THREE.Group();
     this.scene.add(this.structures);
@@ -214,8 +216,6 @@ export class Game {
       this.hoops.push(buildHoop(this.structures, -17, -1), buildHoop(this.structures, 17, 1));
     } else if (this.sport === "volleyball") {
       buildVolleyNet(this.structures);
-    } else if (this.sport === "carrera") {
-      this.buildIsland();
     } else if (this.sport === "bandera") {
       this.buildFlags();
     } else if (this.sport === "bolos") {
@@ -264,38 +264,106 @@ export class Game {
   }
   resetPins(t) { for (const pn of this.pins) if (pn.owner === t) { pn.down = false; pn.fall = 0; } }
 
-  // ---- carrera
+  // ---- carrera (pista grande)
   simRace(dt) {
-    if (this.phase !== "PLAYING") return;
+    const T = this.track; if (!T) return;
     for (const p of this.players) {
-      if (!p.active) continue;
-      const [wx, wz] = WP[p.wp % WP.length];
-      if (Math.hypot(p.x - wx, p.z - wz) < 4) {
-        p.wp = (p.wp + 1) % WP.length;
-        if (p.wp === 1) {
-          p.lap++;
-          if (p.lap >= LAPS) {
-            p.st.goals++; p.goals++; this.lastToucher = p;
-            this.narrate("race", { name: p.name, team: teamName(p.team) }, 2);
-            this.scorePoint(p.team, 1, null, `🏁 ¡${p.name} GANA LA CARRERA!`);
-            return;
-          }
-          if (p.human) this.emit("b", { text: `🏁 ÚLTIMA VUELTA · ${p.name}`, d: 1000, s: 1 });
+      if (!p.active || p.empty) continue;
+      const prev = p.ti ?? 0;
+      p.ti = nearestIdx(T, p.cx, p.cz, prev);
+      // turbos del piso
+      if (p.state === "seated") for (const pd of T.pads) {
+        if ((p.cx - pd.x) ** 2 + (p.cz - pd.z) ** 2 < 1.7 * 1.7 && (p.padCd || 0) <= 0) {
+          p.boostT = Math.max(p.boostT, 1.3); p.padCd = 1.5;
+          const sp = Math.hypot(p.vx, p.vz) || 1, s0 = T.S[p.ti];
+          p.vx = s0.tx * Math.max(sp, 9); p.vz = s0.tz * Math.max(sp, 9);
+          if (p.human) { this.emit("s", { n: "turbo" }); this.emit("b", { text: "⚡ ¡TURBO!", d: 600, s: 1 }); }
         }
+      }
+      if (p.padCd > 0) p.padCd -= dt;
+      if (this.phase !== "PLAYING") continue;
+      // vueltas: pasar por la mitad y luego cruzar la meta hacia adelante
+      if (p.ti > T.N * 0.4 && p.ti < T.N * 0.6) p.half = true;
+      if (p.half && prev > T.N * 0.85 && p.ti < T.N * 0.15) {
+        p.half = false; p.lap = (p.lap || 0) + 1;
+        if (p.lap >= LAPS) {
+          p.st.goals++; p.goals++; this.lastToucher = p;
+          this.narrate("race", { name: p.name, team: teamName(p.team) }, 2);
+          this.scorePoint(p.team, 1, null, `🏁 ¡${p.name} GANA LA CARRERA!`);
+          return;
+        }
+        if (p.human) this.emit("b", { text: `🏁 ÚLTIMA VUELTA · ${p.name}`, d: 1200, s: 1 });
       }
     }
   }
-  raceProgress(p) { return p.lap * 100 + ((p.wp - 1 + WP.length) % WP.length) * 10 - Math.hypot(p.x - WP[p.wp % WP.length][0], p.z - WP[p.wp % WP.length][1]) * 0.1; }
-  racePos(p) { const ord = this.players.filter((q) => q.active).sort((a, b) => this.raceProgress(b) - this.raceProgress(a)); return ord.indexOf(p) + 1; }
+  // mantiene la silla dentro de la pista y la hace rebotar en los muros y obstáculos
+  trackConstrain(p, which = "c") {
+    const T = this.track; if (!T) return;
+    const kx = which === "c" ? "cx" : "x", kz = which === "c" ? "cz" : "z";
+    const i = nearestIdx(T, p[kx], p[kz], p.ti ?? -1), s0 = T.S[i];
+    const dx = p[kx] - s0.x, dz = p[kz] - s0.z;
+    const lat = dx * s0.nx + dz * s0.nz, lim = TRACK_W / 2 - 0.45;
+    if (Math.abs(lat) > lim) {
+      const sg = Math.sign(lat), push = Math.abs(lat) - lim;
+      p[kx] -= s0.nx * sg * push; p[kz] -= s0.nz * sg * push;
+      const vn = p.vx * s0.nx + p.vz * s0.nz;
+      if (vn * sg > 0) { p.vx -= s0.nx * vn * 1.35; p.vz -= s0.nz * vn * 1.35; p.vx *= 0.86; p.vz *= 0.86; if (p.human && Math.abs(vn) > 4) { this.emit("s", { n: "bounce" }); vibrate(15); } }
+    }
+    for (const o of T.obstacles) {
+      const ox = p[kx] - o.x, oz = p[kz] - o.z, d = Math.hypot(ox, oz), r = o.r + 0.55;
+      if (d < r && d > 0.001) {
+        p[kx] = o.x + (ox / d) * r; p[kz] = o.z + (oz / d) * r;
+        const vn = (p.vx * ox + p.vz * oz) / d;
+        if (vn < 0) { p.vx -= (ox / d) * vn * 1.6; p.vz -= (oz / d) * vn * 1.6; p.vx *= 0.6; p.vz *= 0.6; if (Math.abs(vn) > 5) { this.emit("s", { n: "crash" }); if (p.human) vibrate(30); } }
+      }
+    }
+  }
+  raceProgress(p) { const T = this.track; return T ? (p.lap || 0) * T.N + (p.ti ?? 0) + (p.half ? 0 : p.ti > T.N * 0.6 ? -T.N : 0) : 0; }
+  racePos(p) { const ord = this.players.filter((q) => q.active && !q.empty).sort((a, b) => this.raceProgress(b) - this.raceProgress(a)); return ord.indexOf(p) + 1; }
   raceBot(p) {
-    const [wx, wz] = WP[p.wp % WP.length], [nx, nz] = WP[(p.wp + 1) % WP.length];
-    const d = Math.hypot(p.x - wx, p.z - wz);
-    const k = d < 6 ? (6 - d) / 6 * 0.6 : 0;
-    const tx = lerp(wx, nx, k), tz = lerp(wz, nz, k);
-    const foe = this.players.find((q) => q.active && q.team !== p.team && q.state === "seated" && Math.hypot(q.x - p.x, q.z - p.z) < 2.6);
-    if (foe && p.dashCd <= 0 && Math.random() < 0.05 * this.botSkill()) { p.heading = Math.atan2(foe.x - p.x, foe.z - p.z); this.performAction(p); }
-    const r = this.steer(p, tx, tz, p.boostCd <= 0 && Math.random() < 0.01 * this.botSkill(), 1.3, 0.4, false);
-    return r;
+    const T = this.track; if (!T) return { ax: 0, az: 0, boost: false };
+    const i = p.ti ?? nearestIdx(T, p.cx, p.cz);
+    const sp = Math.hypot(p.vx, p.vz);
+    const look = Math.round(8 + sp * 1.3);
+    const s1 = T.S[(i + look) % T.N];
+    // carril propio de cada bot y esquivar obstáculos que vienen
+    let lat = ((p.idx % 3) - 1) * 1.6;
+    for (const o of T.obstacles) {
+      const di = (o.i - i + T.N) % T.N;
+      if (di > 2 && di < look + 14) { const olat = (o.x - T.S[o.i].x) * T.S[o.i].nx + (o.z - T.S[o.i].z) * T.S[o.i].nz; lat = olat > 0 ? -2.2 : 2.2; }
+    }
+    // ir por los turbos si están cerca
+    for (const pd of T.pads) { const di = (pd.i - i + T.N) % T.N; if (di > 2 && di < 30 && this.botSkill() > 0.9) lat = pd.lat; }
+    const tx = s1.x + s1.nx * lat, tz = s1.z + s1.nz * lat;
+    const foe = this.players.find((q) => q.active && q.team !== p.team && q.state === "seated" && Math.hypot(q.cx - p.cx, q.cz - p.cz) < 2.4);
+    if (foe && p.dashCd <= 0 && Math.random() < 0.04 * this.botSkill()) { p.heading = Math.atan2(foe.cx - p.cx, foe.cz - p.cz); this.performAction(p); }
+    const curve = T.S[(i + look) % T.N].k;
+    const wantBoost = p.boostCd <= 0 && curve < 0.15 && Math.random() < 0.02 * this.botSkill();
+    return this.steer(p, tx, tz, wantBoost, 1.2, 0.3, false);
+  }
+  drawRaceMap() {
+    const T = this.track; if (!T) return;
+    if (!this.mapCv) {
+      const cv = document.createElement("canvas"); cv.width = 220; cv.height = 170; cv.className = "race-map";
+      document.body.appendChild(cv); this.mapCv = cv;
+      const xs = T.S.map((s) => s.x), zs = T.S.map((s) => s.z);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      const k = Math.min(200 / (x1 - x0), 150 / (z1 - z0));
+      this.mapF = (x, z) => [10 + (x - x0) * k + (200 - (x1 - x0) * k) / 2, 10 + (z - z0) * k + (150 - (z1 - z0) * k) / 2];
+    }
+    const g = this.mapCv.getContext("2d"), F = this.mapF;
+    g.clearRect(0, 0, 220, 170);
+    g.lineJoin = "round"; g.lineCap = "round";
+    g.beginPath(); T.S.forEach((s, i) => { const [x, y] = F(s.x, s.z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath();
+    g.strokeStyle = "#0009"; g.lineWidth = 10; g.stroke(); g.strokeStyle = "#cfd8e3"; g.lineWidth = 5; g.stroke();
+    const [mx, my] = F(T.S[0].x, T.S[0].z); g.fillStyle = "#fff"; g.fillRect(mx - 4, my - 4, 8, 8);
+    for (const p of this.players) {
+      if (!p.active || p.empty) continue;
+      const [x, y] = F(p.cx, p.cz);
+      g.beginPath(); g.arc(x, y, p === this.local ? 6 : 4.2, 0, Math.PI * 2);
+      g.fillStyle = p.team === 0 ? "#58b4fa" : "#ff6b6b"; g.fill();
+      if (p === this.local) { g.lineWidth = 2.5; g.strokeStyle = "#ffd166"; g.stroke(); }
+    }
   }
   // ---- bandera
   simFlags(dt) {
@@ -717,8 +785,16 @@ export class Game {
     this.vTeam = -1; this.vCount = 0; this.vLast = null; this.vLastHit = -10;
     this.players.forEach((p) => { p.out = false; p.holdT = 0; });
     this.passTo = null; this.passT = 0; this.dLive = null;
-    if (this.sport === "carrera") {
-      this.players.forEach((p, i) => { const k = i % 3, t = p.team; p.x = -3.2 + k * 1.3 + (t ? 0.65 : 0); p.z = 4.6 + (t * 3 + k) % 6 * 0.85; p.cx = p.x; p.cz = p.z; p.heading = Math.PI / 2; p.wp = 1; p.lap = 0; });
+    if (this.sport === "carrera" && this.track) {
+      const T = this.track;
+      // parrilla: filas de dos detrás de la meta, mezclando equipos
+      const order = this.players.filter((p) => !p.empty).sort((a, b) => (a.idx % 3) - (b.idx % 3) || a.team - b.team);
+      order.forEach((p, k) => {
+        const row = Math.floor(k / 2), s0 = T.S[(T.N - 5 - row * 4) % T.N], lat = (k % 2 ? 1 : -1) * 1.7;
+        p.x = p.cx = s0.x + s0.nx * lat; p.z = p.cz = s0.z + s0.nz * lat;
+        p.vx = p.vz = 0; p.heading = Math.atan2(s0.tx, s0.tz);
+        p.ti = (T.N - 5 - row * 4) % T.N; p.lap = 0; p.half = false; p.padCd = 0;
+      });
     }
     if (this.sport === "bandera" && this.flags) {
       for (const f of this.flags) { f.carrier = null; f.x = f.hx; f.z = 0; f.downT = 0; }
@@ -730,7 +806,7 @@ export class Game {
       if (this.sport === "dodgeball") this.ballPos.set(0, this.meta.minY, (Math.random() - 0.5) * 6);
       else this.ballPos.set(0, -5, 0);
       this.prevBall.copy(this.ballPos);
-      this.emit("st", { text: { royale: "¡RONDA! Tumba a todos los rivales", carrera: "¡CARRERA! 2 vueltas a la isla", bandera: "¡A ROBAR LA BANDERA RIVAL!", dodgeball: "¡RONDA! Corre por el balón y quema a los rivales" }[this.sport] || "" });
+      this.emit("st", { text: { royale: "¡RONDA! Tumba a todos los rivales", carrera: "¡CARRERA! Pista grande: cuidado con las curvas", bandera: "¡A ROBAR LA BANDERA RIVAL!", dodgeball: "¡RONDA! Corre por el balón y quema a los rivales" }[this.sport] || "" });
       this.beginCount();
       return;
     }
@@ -823,10 +899,12 @@ export class Game {
     this.emit("s", { n: "goal" });
     this.emit("b", { text: label + (scorer ? `\n${scorer.name}` : ""), d: 1500, c: team });
     const sc = this.lastToucher && this.lastToucher.team === team ? this.lastToucher : null;
-    this.emit("g", { team, x: this.ballPos.x, z: this.ballPos.z, fx: sc ? sc.fx : "confeti" });
+    const noBall = NOBALL.includes(this.sport);
+    const gx = noBall && sc ? sc.cx : this.ballPos.x, gz = noBall && sc ? sc.cz : this.ballPos.z;
+    this.emit("g", { team, x: gx, z: gz, fx: sc ? sc.fx : "confeti" });
     this.emit("st", { text: label });
     this.phase = "GOAL";
-    this.phaseTimer = this.settings.replay === false || this.rec.length < 20 ? 1.7 : 5.4;
+    this.phaseTimer = noBall ? 2.6 : this.settings.replay === false || this.rec.length < 20 ? 1.7 : 5.4;
     this.goldenEnd = this.stage === 2 || this.reachedTarget;
   }
 
@@ -899,6 +977,7 @@ export class Game {
     p.cry = (Math.random() - 0.5) * 9;
   }
   sideClampX(p, x, m) {
+    if (this.track) return x;
     if (!this.half) return clamp(x, -m, m);
     return p.team === 0 ? clamp(x, -m, -0.75) : clamp(x, 0.75, m);
   }
@@ -911,13 +990,15 @@ export class Game {
       p.cvx *= Math.pow(0.18, dt); p.cvz *= Math.pow(0.18, dt);
       p.cry *= Math.pow(0.12, dt);
     }
-    p.cx = this.sideClampX(p, p.cx, 16.1); p.cz = clamp(p.cz, -9.3, 9.3);
+    p.cx = this.sideClampX(p, p.cx, 16.1); p.cz = this.track ? p.cz : clamp(p.cz, -9.3, 9.3);
+    if (this.track) this.trackConstrain(p, "c");
     if (p.state === "fallen") {
       p.stateTimer -= dt;
       p.pvy -= 17 * dt;
       p.x += p.pvx * dt; p.py += p.pvy * dt; p.z += p.pvz * dt;
       if (p.py <= 0.12) { p.py = 0.12; p.pvy = 0; p.pvx *= Math.pow(0.08, dt); p.pvz *= Math.pow(0.08, dt); }
-      p.x = this.sideClampX(p, p.x, 16.2); p.z = clamp(p.z, -9.4, 9.4);
+      p.x = this.sideClampX(p, p.x, 16.2); p.z = this.track ? p.z : clamp(p.z, -9.4, 9.4);
+      if (this.track) this.trackConstrain(p, "p");
       p.vx = p.pvx; p.vz = p.pvz;
       if (p.stateTimer <= 0 && !p.out) { p.state = "recovering"; p.stateTimer = 2.8; }
     } else {
@@ -1376,15 +1457,17 @@ export class Game {
     const fr = Math.pow(this.sport === "hockey" ? 0.55 : mag > 0.05 ? 0.35 : 0.04, dt);
     p.vx *= fr; p.vz *= fr;
     let nx = p.x + p.vx * dt;
+    if (this.track) {
+      p.x = nx; p.z = p.z + p.vz * dt; p.cx = p.x; p.cz = p.z; p.cy = 0;
+      this.trackConstrain(p, "c"); p.x = p.cx; p.z = p.cz;
+      if (mag > 0.08) p.heading = angLerp(p.heading, Math.atan2(ax, az), Math.min(1, dt * 14));
+      return;
+    }
     const nz = clamp(p.z + p.vz * dt, -9.3, 9.3);
     if (this.half) {
       if (p.team === 0) { if (nx > -0.82) { nx = -0.82; p.vx = Math.min(0, p.vx); } nx = Math.max(-16.1, nx); }
       else { if (nx < 0.82) { nx = 0.82; p.vx = Math.max(0, p.vx); } nx = Math.min(16.1, nx); }
     } else nx = clamp(nx, -16.1, 16.1);
-    if (this.sport === "carrera" && Math.abs(nx) < 10.8 && Math.abs(nz) < 3.9) {
-      const ox = 10.8 - Math.abs(nx), oz = 3.9 - Math.abs(nz);
-      if (ox < oz) { nx = Math.sign(nx || 1) * 10.8; p.vx *= -0.3; } else { p.z = Math.sign(nz || 1) * 3.9; p.vz *= -0.3; p.x = nx; if (mag > 0.08) p.heading = angLerp(p.heading, Math.atan2(ax, az), Math.min(1, dt * 14)); p.cx = p.x; p.cz = p.z; return; }
-    }
     if (this.sport === "bandera" && this.flags && this.flags.some((f) => f.carrier === p)) { nx = p.x + (nx - p.x) * 0.85; }
     p.x = nx; p.z = nz;
     if (mag > 0.08) p.heading = angLerp(p.heading, Math.atan2(ax, az), Math.min(1, dt * 14));
@@ -1644,7 +1727,7 @@ export class Game {
     const c = this.cart;
     if ((this.sport !== "volleyball" && this.rules !== "caos") || this.phase !== "PLAYING") { if (c.active) { c.active = false; c.fading = false; } return; }
     if (!c.active) {
-      c.spawn -= dt;
+      c.spawn -= this.track ? 0 : dt;
       if (c.spawn <= 0) {
         c.spawn = 9 + Math.random() * 4.5;
         Object.assign(c, { active: true, fading: false, fade: 0, x: (Math.random() - 0.5) * 23, z: 10, tiltX: 0, tiltZ: 0, spin: 0 });
@@ -1759,7 +1842,7 @@ export class Game {
       p: P,
       c: c.active ? [r2(c.x), r2(c.z), r2(c.yaw), c.fading ? r2(clamp(1 - c.fade / 0.68, 0, 1)) : 0, r2(c.tiltX), r2(c.tiltZ), r2(c.steer)] : 0,
       e: this.events.filter((e) => this.time - e.at < 2.5).map(({ at, ...rest }) => rest),
-      x: this.sport === "carrera" ? this.players.map((p) => (p.lap || 0) * 10 + (p.wp || 0))
+      x: this.sport === "carrera" ? this.players.map((p) => (p.lap || 0) * 20000 + (p.half ? 10000 : 0) + (p.ti || 0))
         : this.sport === "bandera" && this.flags ? this.flags.flatMap((f) => [r2(f.x), r2(f.z), f.carrier ? f.carrier.idx : -1])
         : this.sport === "bolos" && this.pins ? this.pins.map((pn) => (pn.down ? 1 : 0)) : 0,
     };
@@ -1796,7 +1879,7 @@ export class Game {
       p.snapT = performance.now();
     });
     if (s.x) {
-      if (this.sport === "carrera") s.x.forEach((v, i) => { this.players[i].lap = Math.floor(v / 10); this.players[i].wp = v % 10; });
+      if (this.sport === "carrera") s.x.forEach((v, i) => { const q = this.players[i]; q.lap = Math.floor(v / 20000); q.half = v % 20000 >= 10000; q.ti = v % 10000; });
       else if (this.sport === "bandera" && this.flags) this.flags.forEach((f, i) => { f.x = s.x[i * 3]; f.z = s.x[i * 3 + 1]; f.carrier = s.x[i * 3 + 2] >= 0 ? this.players[s.x[i * 3 + 2]] : null; });
       else if (this.sport === "bolos" && this.pins) this.pins.forEach((pn, i) => { if (s.x[i] && !pn.down) { pn.down = true; const sp = Math.hypot(this.ballVel.x, this.ballVel.z) || 1; pn.fx = this.ballVel.x / sp; pn.fz = this.ballVel.z / sp; } else if (!s.x[i]) { pn.down = false; pn.fall = 0; } });
     }
@@ -2042,6 +2125,7 @@ export class Game {
     if (this.rec.length > 90) this.rec.shift();
   }
   startReplay() {
+    if (NOBALL.includes(this.sport)) return;
     if (this.settings.replay === false || this.rec.length < 20) return;
     this.replay = { frames: this.rec.slice(-70), t: -0.8 };
     this.rec = [];
@@ -2198,7 +2282,34 @@ export class Game {
     this.confetti.material.opacity = clamp(this.confettiT, 0, 1);
   }
 
+  updateChaseCamera(dt) {
+    const T = this.track;
+    let L = this.local && this.local.active ? this.local : null;
+    if (!L) L = this.players.filter((q) => q.active && !q.empty).sort((a, b) => this.raceProgress(b) - this.raceProgress(a))[0];
+    if (!L) return;
+    const dist = { cerca: 6.5, media: 8.5, lejos: 11.5 }[this.settings.camera || "media"] || 8.5;
+    // mirar en la dirección de la pista (más estable que la del jugador)
+    const s0 = T.S[L.ti ?? 0], s1 = T.S[((L.ti ?? 0) + 6) % T.N];
+    let fx = s1.x - s0.x, fz = s1.z - s0.z; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    const sp = Math.hypot(L.vx, L.vz);
+    if (sp > 2) { fx = fx * 0.6 + (L.vx / sp) * 0.4; fz = fz * 0.6 + (L.vz / sp) * 0.4; const l2 = Math.hypot(fx, fz) || 1; fx /= l2; fz /= l2; }
+    if (!this.chase) this.chase = { fx, fz, x: L.cx, z: L.cz };
+    const C = this.chase, k = Math.min(1, dt * 3.5);
+    C.fx += (fx - C.fx) * Math.min(1, dt * 2.6); C.fz += (fz - C.fz) * Math.min(1, dt * 2.6);
+    C.x += (L.cx - C.x) * Math.min(1, dt * 10); C.z += (L.cz - C.z) * Math.min(1, dt * 10);
+    let sx = 0, sy = 0;
+    if (this.shake > 0) { this.shake -= dt; sx = (Math.random() - 0.5) * this.shake * 0.5; sy = (Math.random() - 0.5) * this.shake * 0.5; }
+    const fn = Math.hypot(C.fx, C.fz) || 1;
+    const bx = C.fx / fn, bz = C.fz / fn;
+    this.camera.position.set(C.x - bx * dist + sx, 1.2 + dist * 0.62 + sy, C.z - bz * dist);
+    this.camera.lookAt(C.x + bx * 5, 0.6, C.z + bz * 5);
+    // la sombra sigue al jugador
+    if (this.keyLight) { this.keyLight.position.set(C.x + this.keyOff.x * 0.8, this.keyOff.y, C.z + this.keyOff.z * 0.8); this.keyLight.target.position.set(C.x, 0, C.z); }
+    if (k < 0) this.camT = null;
+  }
+
   updateCamera(dt, inReplay = false) {
+    if (this.track && !inReplay) { this.updateChaseCamera(dt); return; }
     // ancho de cancha visible según el ajuste de cámara; la distancia se calcula para la pantalla del teléfono
     const W = inReplay ? 17 : { cerca: 21, media: 27, lejos: 36 }[this.settings.camera || "media"] || 27;
     const hh = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), hw = hh * this.camera.aspect;
@@ -2281,6 +2392,7 @@ export class Game {
     this.drawFire(dt);
     this.drawExtras(dt);
     this.drawTrails(dt);
+    if (this.track) this.drawRaceMap();
     this.drawCart(dt);
     this.drawLeaves(dt);
     this.drawConfetti(dt);
@@ -2314,6 +2426,7 @@ export class Game {
 
   destroy() {
     this.destroyed = true;
+    if (this.mapCv) { this.mapCv.remove(); this.mapCv = null; }
     cancelAnimationFrame(this.raf);
     removeEventListener("resize", this.onResize);
     removeEventListener("keydown", this.onKeyDown);

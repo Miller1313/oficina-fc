@@ -578,7 +578,7 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
 @keyframes pulseLvl{50%{transform:translateY(-4px)}}
 
 /* ---------- retos y liga ---------- */
-.retos{flex:1;min-height:0;display:grid;grid-template-columns:240px 1fr 1fr;gap:10px;padding:8px 12px 12px;overflow:auto}
+.retos-wrap{flex:1;min-height:0;display:grid;grid-template-columns:240px 1fr 1fr;gap:10px;padding:8px 12px 12px;overflow:auto}
 .league-card{border-radius:16px;padding:12px;background:linear-gradient(160deg,#ffd16630,#ffffff08);border:1px solid #ffd16655;display:flex;flex-direction:column;gap:6px;text-align:center}
 .league-card .li{font-size:46px;line-height:1}
 .league-card b{font-size:18px;letter-spacing:.06em}
@@ -598,7 +598,7 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
 .ch .bar i{display:block;height:100%;background:linear-gradient(90deg,#58b4fa,#2f78c6)}
 .ch small{font-size:10px;color:var(--mut)}
 .ch.done{border-color:#22c55e88;background:#22c55e18}.ch.done .bar i{background:#22c55e}
-@media (max-width:760px){.retos{grid-template-columns:1fr}}
+@media (max-width:760px){.retos-wrap{grid-template-columns:1fr}}
 
 /* ---------- recompensa diaria ---------- */
 .daily-sheet{width:min(620px,100%)}
@@ -662,3 +662,8 @@ h3{font-size:11px;letter-spacing:.18em;color:var(--mut);margin:12px 0 8px;font-w
 @media (orientation:portrait){.shop2{grid-template-columns:1fr;grid-template-rows:46% 1fr}}
 .brand .b2.big{font-size:clamp(24px,8vh,34px);letter-spacing:.02em;line-height:.95}
 .brand .b1.sub{font-size:clamp(8px,2.4vh,10.5px);letter-spacing:.32em;margin-top:2px}
+.race-map{position:fixed;right:calc(10px + var(--sar,0px));top:64px;width:150px;height:116px;z-index:5;pointer-events:none;filter:drop-shadow(0 3px 8px #0009)}
+.brand-logo{height:clamp(46px,15vh,72px);width:auto;display:block;filter:drop-shadow(0 4px 10px #0008);margin:-4px 0}
+.tile.retos .nav-badge{position:absolute !important;top:8px;right:10px;margin:0}
+.tiles-col .tile .tile-txt{flex:1 1 auto;min-width:0}
+.brand-logo{height:clamp(54px,17vh,82px)}

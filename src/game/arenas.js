@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildRaceTrack } from "./racetrack.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mat, M, box, rbox, cyl, sph, mesh } from "./models.js";
 import { makeSkyTexture, makeWindowsTexture, makeScreenTexture } from "./textures.js";
@@ -445,7 +446,7 @@ function buildMerida(group, dyn, scene) {
   }
 }
 
-export function buildArena(scene, id, quality) {
+export function buildArena(scene, id, quality, opts = {}) {
   const group = new THREE.Group();
   const dyn = [];
   const cfgs = {
@@ -457,6 +458,15 @@ export function buildArena(scene, id, quality) {
     servidores: { bg: 0x05070d, fog: [0x05070d, 40, 100], hemi: [0x7c9cff, 0x141a28, 1.25], key: [0xbfd6ff, 1.7, [-10, 26, 14]], rim: [0xd946ef, 1.3, [16, 12, -14]], exposure: 1.2, groundColor: 0x0b0f17, borderColor: 0x10151f, neon: [0x00e5ff, 0xff2bd6] },
   };
   const a = cfgs[id] || cfgs.oficina;
+  let track = null;
+  if (opts.race) {
+    // carrera: pista gigante (va aparte para no fusionar las instancias)
+    const rg = new THREE.Group();
+    track = buildRaceTrack(rg, a, dyn);
+    scene.add(group); scene.add(rg);
+    if (quality === "baja") rg.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    return { group, cfg: a, track, update(t, dt) { for (const f of dyn) f(t, dt); } };
+  }
   courtShell(group, a);
   if (id === "azotea") buildAzotea(group, dyn, scene);
   else if (id === "servidores") buildServidores(group, dyn);

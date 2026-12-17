@@ -30,7 +30,7 @@ for (const d of Object.keys(dens)) {
   fs.copyFileSync(path.join(assets, `fg-${d}.png`), path.join(dir, "ic_launcher_foreground.png"));
 }
 const bg = path.join(res, "values/ic_launcher_background.xml");
-fs.writeFileSync(bg, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#122C4A</color>\n</resources>\n`);
+fs.writeFileSync(bg, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#16304E</color>\n</resources>\n`);
 for (const dir of fs.readdirSync(res)) {
   const f = path.join(res, dir, "splash.png");
   if (dir.startsWith("drawable") && fs.existsSync(f)) fs.copyFileSync(path.join(assets, "splash.png"), f);
